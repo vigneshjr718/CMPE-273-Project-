@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  >
+  <title>PartStream</title>
+
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 850px;
+      margin: 40px auto;
+      padding: 0 20px;
+      color: #172033;
+    }
+
+    h1 {
+      font-size: 42px;
+    }
+
+    form,
+    section {
+      padding: 22px;
+      border: 1px solid #d8deea;
+      border-radius: 14px;
+      margin: 20px 0;
+    }
+
+    label {
+      display: block;
+      margin: 10px 0 4px;
+    }
+
+    input,
+    button {
+      padding: 11px;
+      border-radius: 8px;
+      border: 1px solid #aeb8c8;
+      font-size: 16px;
+    }
+
+    input {
+      width: 95%;
+    }
+
+    button {
+      background: #2256d8;
+      color: white;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+
+    button:disabled {
+      background: #8b96aa;
+      cursor: wait;
+    }
+
+    .muted {
+      color: #65718a;
+    }
+
+    #result {
+      white-space: pre-wrap;
+      margin-top: 18px;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>PartStream</h1>
+
+  <p class="muted">
+    Submit a repair-parts order and receive a durable tracking ID.
+    Seller processing continues after acceptance.
+  </p>
+
+  <form id="order-form">
+    <h2>Submit sample order</h2>
+
+    <label for="part">Part ID</label>
+    <input
+      id="part"
+      value="front-bumper"
+      required
+    >
+
+    <label for="quantity">Quantity</label>
+    <input
+      id="quantity"
+      type="number"
+      min="1"
+      value="1"
+      required
+    >
+
+    <label for="needed-by">Needed by</label>
+    <input
+      id="needed-by"
+      type="datetime-local"
+      required
+    >
+
+    <button id="submit-button" type="submit">
+      Accept order
+    </button>
+  </form>
+
+  <section>
+    <h2>Order status</h2>
+
+    <input
+      id="lookup"
+      placeholder="ord-..."
+    >
+
+    <button id="lookup-button" type="button">
+      Check status
+    </button>
+
+    <div id="result"></div>
+  </section>
+
+  <script>
+    const API_PREFIX = "/api";
+    const STATUS_POLL_INTERVAL_MS = 2500;
+
+    const dateInput = document.querySelector("#needed-by");
+    const orderForm = document.querySelector("#order-form");
+    const lookupInput = document.querySelector("#lookup");
+    const lookupButton = document.querySelector("#lookup-button");
+    const submitButton = document.querySelector("#submit-button");
+    const result = document.querySelector("#result");
+
+    dateInput.value = new Date(
+      Date.now() + 7 * 24 * 60 * 60 * 1000
+    ).toISOString().slice(0, 16);
+
+    function showResult(message) {
+      result.textContent = message;
+    }
+
+    function showJson(value) {
+      result.textContent = JSON.stringify(value, null, 2);
+    }
+
+    async function getOrderStatus(orderId) {
+      const response = await fetch(
+        `${API_PREFIX}/status/orders/${encodeURIComponent(orderId)}`
+      );
+
+      let data = {};
+
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
+
+      return {
+        response,
+        data,
+      };
+    }
+
+    async function pollStatus(orderId) {
+      showResult(
+        `Order ${orderId} was accepted. Checking tracker status...`
+      );
+
+      while (true) {
+        try {
+          const { response, data } = await getOrderStatus(orderId);
+
+          if (response.status === 404) {
+            showResult(
+              `Order ${orderId} was accepted and is still being processed.`
+            );
+          } else if (response.status === 503) {
+            showResult(
+              "The status service is temporarily unavailable. Retrying..."
+            );
+          } else if (response.ok) {
+            showJson(data);
+
+            if (data.flags && data.flags.terminal === true) {
+              return;
+            }
+          } else {
+            showResult(
+              data.message || "Unable to retrieve order status."
+            );
+          }
+        } catch (error) {
+          showResult(
+            "Unable to reach the status service. Retrying..."
+          );
+        }
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, STATUS_POLL_INTERVAL_MS);
+        });
+      }
+    }
+
+    orderForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      submitButton.disabled = true;
+      showResult("Submitting order...");
+
+      const requestBody = {
+        lines: [
+          {
+            part_id: document.querySelector("#part").value,
+            quantity: Number(
+              document.querySelector("#quantity").value
+            ),
+            needed_by: new Date(
+              dateInput.value
+            ).toISOString(),
+          },
+        ],
+      };
+
+      const idempotencyKey = `web-${crypto.randomUUID()}`;
+
+      try {
+        const response = await fetch(
+          `${API_PREFIX}/orders`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": idempotencyKey,
+            },
+            body: JSON.stringify(requestBody),
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          showJson(data);
+          return;
+        }
+
+        lookupInput.value = data.order_id;
+        await pollStatus(data.order_id);
+      } catch (error) {
+        showResult(
+          "Unable to submit the order. Please try again."
+        );
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    lookupButton.addEventListener("click", async () => {
+      const orderId = lookupInput.value.trim();
+
+      if (!orderId) {
+        showResult("Enter an order ID first.");
+        return;
+      }
+
+      await pollStatus(orderId);
+    });
+  </script>
+</body>
+</html>
