@@ -73,8 +73,8 @@ the successor first appears in `line.reserving` with `replaces_attempt_id`.
   overdue reservation. This does not mean that a terminal delivery was undone.
 - Recommended `replaced`: a terminally cancelled predecessor **and a confirmed
   successor reservation**, not merely `line.cancelled`. A successor still RESERVING
-  is an attempt at replacement. D currently treats any CANCELLED history as
-  replaced; this needs D's agreement/correction (see B's TRACKER_INTEGRATION.md).
+  is an attempt at replacement. D's integration PR #17 implements this
+  rule; see B's TRACKER_INTEGRATION.md for source validation and deployment status.
 
 ## Workflow event catalog
 

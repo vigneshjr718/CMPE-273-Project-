@@ -411,7 +411,9 @@ async def test_real_postgres_kafka_intake_replay_offsets_and_poison_stop(postgre
         pytest.skip("set COORDINATOR_KAFKA_TESTS=1 for real Kafka intake/offset checks")
     from app.tools.demo_order_consumer import run_demo
     result = await run_demo(Settings(), cleanup=True)
-    assert result["offset_after_simulated_commit_failure"] is None
+    assert result["bootstrap_committed_offsets"] == {"0": 0, "1": 0}
+    assert result["bootstrap_empty_processed"] == 0
+    assert result["offset_after_simulated_commit_failure"] == 0
     assert result["recovered_intake"] == dict(processed=4, created=1, duplicate_event=2, duplicate_order=1)
     assert result["committed_offsets"] == {"0": 3, "1": 1}
     assert (result["workflow_count"], result["inbox_count"], result["outbox_count"]) == (2, 3, 2)

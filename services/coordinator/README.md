@@ -57,7 +57,7 @@ HTTP fixtures and temporary **SQLite** databases for local schema/transaction
 checks. Current opt-in PostgreSQL tests are documented in RECONCILIATION.md.
 An additional opt-in PostgreSQL/Kafka replay check is documented in OUTBOX.md.
 
-To start the foundation:
+To start the HTTP API:
 
 ```bash
 cp -n .env.example .env
@@ -69,8 +69,8 @@ Without a configured, migrated database, /ready correctly returns HTTP 503.
 /ready checks this component's database and migration revision only. Kafka and
 worker readiness must be added to the combined deployment later. The relay is a
 separate CLI/process, so /ready does not certify its health or Kafka connectivity.
-Both health responses identify the current HTTP implementation as a foundation;
-workers=not_started_in_http_process makes the separate-process boundary explicit.
+Health/readiness identify the implementation as durable_workflows;
+workers=not_started_in_http_process keeps the separate-process boundary explicit.
 
 ## PostgreSQL migrations
 Ask C/D for the coordinator-only role/credentials and database connection. The

@@ -10,7 +10,7 @@ logger = logging.getLogger("coordinator.health")
 
 @router.get("/health")
 async def health():
-    return {"service": "coordinator", "status": "alive", "implementation": "foundation"}
+    return {"service": "coordinator", "status": "alive", "implementation": "durable_workflows"}
 
 
 @router.get("/ready")
@@ -29,7 +29,7 @@ async def readiness(request: Request):
         })
     return {
         "service": "coordinator", "status": "ready",
-        "implementation": "foundation",
+        "implementation": "durable_workflows",
         "checks": {"database_and_migrations": "passed"},
         "workers": "not_started_in_http_process",
     }
