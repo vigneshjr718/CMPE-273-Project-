@@ -1,5 +1,43 @@
 # Coordinator verification
 
+## Empty-partition bootstrap and D integration follow-up — November 28, 2026
+
+Base main: 7d0511e234e9435ce68580c7359839ddf2cab640. D integration PR #17 source:
+fb2280b132f39cd1d853bed54de9172f35ee4531. Python 3.12.
+
+- Reproduced the original empty-partition bug: the old callback sought in memory
+  without saved offsets; a fresh ordinary consumer failed with
+  NoOffsetForPartitionError. This used a controlled Kafka source, not a broker.
+- Full updated coordinator suite against D's new tracker source:
+  **259 passed, 15 skipped in 36.35 seconds**. The 15 opt-in PostgreSQL/Kafka
+  checks were not run because those services are unavailable in this environment.
+- Ten new bootstrap regressions cover zero/nonzero retained beginnings, all-empty
+  partitions, saved-offset preservation, lookup/commit/timeout/ownership failures,
+  task cancellation and a lost commit reply followed by a safe restart.
+- The opt-in real PostgreSQL/Kafka demo is strengthened: create a completely empty
+  two-partition topic, bootstrap/verify saved offsets 0/0 with zero DB rows, then
+  start fresh consumers without bootstrap. Injected record commit failure retains
+  offset 0; later replay/deduplication, final offsets 3/1 and poison stop still apply.
+  The updated real-broker scenario still requires Mac verification.
+- B's actual-source tracker compatibility tests now also assert D's resolved
+  replaced flag: cancellation without a successor stays false, and replacement
+  only becomes true after successor reservation is confirmed.
+- D's own integration-source suite: **47 passed, 3 skipped in 3.76 seconds**.
+  Its PostgreSQL checks were skipped. No D service code was changed by B.
+- Canonical D Compose rendered with v2.39.4 and synthetic config. Migration/topic
+  dependencies, explicit worker profile and absence of B/C host ports were checked.
+  This is configuration validation, not an independent deployment run.
+- pip check, whitespace and changed-document link checks passed. No new runtime
+  dependency/migration. HTTP /health and /ready now label durable_workflows while
+  continuing to state that workers are separate from the HTTP process.
+- B's duplicate Compose overlay is removed; TRACKER_INTEGRATION.md points to the
+  canonical D file, conditional on PR #17 merging. B approves default worker startup
+  for agreed team sellers; C confirmation and D's actual profile edit remain pending.
+
+D reports a live local B+C+D RESERVED path in about 1.5 seconds and slow-seller
+fallback. Those are D-reported observations, not fresh B benchmark/cloud evidence.
+Historical verification entries below describe their own revisions and limits.
+
 ## B/D contract and deployment preparation — November 22, 2026
 
 Base B code: f788c56. D PR #12 source:
@@ -106,3 +144,14 @@ in Git history; topic guides describe the current operation and contracts.
 - pip check: No broken requirements found.
 - B/D projection checks use temporary SQLite and controlled sellers.
 - Live cloud/broker-to-tracker deployment remains pending.
+
+## Bootstrap and integration verification — November 28, 2026
+- Full suite: 274 passed in 29.83 seconds; no skips.
+- pip check: No broken requirements found.
+- Real PostgreSQL/Kafka demo: empty-topic bootstrap offsets 0/0;
+  zero records processed during initialization.
+- Fresh consumers resumed without bootstrap; injected record-commit failure
+  retained offset 0 and safely replayed the accepted order.
+- Final partition offsets 3/1; duplicate handling passed.
+- Poison input stopped at offset 3 and blocked the later valid record.
+- Demo cleanup completed; both injected failure logs were expected.

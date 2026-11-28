@@ -22,8 +22,10 @@ The real demo creates a fresh synthetic two-partition topic, consumer group and
 orders. It does not read/reset shared topics/groups or contact any seller.
 Expected sequence (recorded run in VERIFICATION.md):
 
-1. Real broker delivers an order; workflow+inbox+outbox commit together. A
-   controlled failure occurs before the Kafka offset commit. Broker offset is null.
+1. A completely empty two-partition topic is bootstrapped; both saved next offsets
+   are 0 and no order is accepted. A fresh consumer without bootstrap then handles
+   the first order. Workflow+inbox+outbox/job commit together, but an injected
+   failure prevents the record offset commit; its saved next offset stays 0.
 2. Fresh consumer, same group, replays the saved order and handles explicit
    duplicates plus a second order on the other partition. Totals: processed4,
    created1, duplicate_event2, duplicate_order1. DB: workflows2/inbox3/outbox2.
@@ -58,12 +60,17 @@ python -m app.tools.consume_orders --watch --bootstrap-earliest
 python -m app.tools.consume_orders --watch
 ```
 
---bootstrap-earliest seeks to the earliest retained record **only for partitions
-with no committed group offset**. It never resets an existing offset. Empty
-partitions may still have no committed offset at the next startup; continue using
-the explicit bootstrap option until they have records/commits, or let default
-startup fail. This flag also makes rereading retained input an explicit operator
-choice if group offsets have expired. It cannot recover input Kafka has deleted.
+--bootstrap-earliest saves the earliest retained next offset **only for assigned
+partitions with no committed group offset**, including empty partitions. It seeks
+to exactly that offset and commits the explicit starting map before intake becomes
+ready. No records are acknowledged by this initialization. It never changes an
+existing offset. A successful one-time bootstrap allows ordinary restarts without
+the flag even if some partitions have never received a record. Retained beginnings
+may exceed zero; the broker's beginning is used rather than a hardcoded zero.
+Failed lookup/commit/ownership changes stop initialization visibly. This flag also
+makes rereading retained input explicit if group offsets expire. It cannot recover
+input Kafka has deleted. Stop peer intake processes before deliberate bootstrap;
+do not use the broker's reset-offsets command on partitions with saved progress.
 No automatic latest/earliest reset is configured: auto_offset_reset=none.
 
 One-shot mode exits after one bounded poll, even if the topic was briefly empty;

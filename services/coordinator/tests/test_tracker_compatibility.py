@@ -152,6 +152,15 @@ async def test_real_outbox_projects_into_tracker(sessions, now, scenario):
             assert current["attempt_id"] == expected["attempt_id"]
             assert current["seller_id"] == expected["seller_id"]
         assert view["flags"]["terminal"] == (expected["status"] in {"DELIVERED", "UNFULFILLED"})
+        if scenario == "cancel_no_stock":
+            assert line["flags"]["replaced"] is False
+            assert view["flags"]["replaced"] is False
+        elif scenario == "replacement":
+            assert line["flags"]["replaced"] is True
+            assert view["flags"]["replaced"] is True
+    for event, view in zip(data["events"], projected["views"]):
+        if event["event_type"] in {"line.cancelled", "line.replacement_started", "line.reserving"}:
+            assert view["flags"]["replaced"] is False  # No confirmed successor yet.
     assert projected["views"][-1]["order_created_seen"] is True
 
 
