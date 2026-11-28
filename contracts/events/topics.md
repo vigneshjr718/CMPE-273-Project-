@@ -80,11 +80,13 @@ The current shape on B's branch is:
 
 ## Open items (need answers before v1 is final)
 
-1. A: put `order_id` at the top level of the `order.created` envelope (matching B)?
-   B's draft example currently has it only inside `payload`.
-2. A: add `state_version` to `order.created`? D proposes a fixed `0`, so creation always sorts
-   before B's first version (`1`).
-3. B: confirm the final list of `workflow.events` event types and payloads (`workflow.*.json`).
+1. A: `order.created` shape. B's intake (contracts/events/order.created.schema.json) accepts
+   `order_id` **only inside `payload`** and rejects a top-level `order_id` or `state_version`.
+   A must publish that shape, or A/B/D agree a schema change first. (The tracker accepts both.)
+2. Resolved: the `workflow.events` event types and payloads are published by B in
+   contracts/status-values.md and contracts/events/workflow.events.schema.json.
+3. Resolved: unparseable-input policy differs per consumer, by design. B's intake stops visibly
+   and keeps the failing offset; the tracker dead-letters (see 4).
 4. Everyone: is a shared dead-letter *topic* needed? v1 has none. Each consumer handles
    unparseable messages itself. The tracker records them in its own `dead_letter_events` table,
    keeps consuming, and reports the count in `/ready` (it can be switched to stop instead).
