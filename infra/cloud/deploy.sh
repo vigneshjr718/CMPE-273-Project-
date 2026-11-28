@@ -8,7 +8,8 @@
 # Default (no service names): deploys every service in the "apps" profile whose build context
 # has its Dockerfile, and skips the rest. Placeholders, whose code doesn't exist yet, can't be
 # built. A service that depends on a skipped one is skipped too. Skipped services are printed.
-# Explicit service names are passed to compose unchanged.
+# Explicit service names are passed to compose unchanged. Services in other profiles (e.g.
+# coordinator-worker in "coordinator-workflows") start only when named explicitly.
 #
 #   DEPLOY_BRANCH=<branch>   branch to deploy (default: the branch currently checked out)
 #   SKIP_DATA_DISK_CHECK=1   skip the encrypted-disk checks (never on the real VM)
@@ -60,7 +61,10 @@ def deployable(name, path=()):
     return True
 
 for name in sorted(services):
-    if services[name].get("build") and deployable(name):
+    # One-shot jobs (restart "no", e.g. coordinator-migrate) run as dependencies; naming them
+    # under `up --wait` would treat their normal exit as a failure.
+    one_shot = services[name].get("restart") == "no"
+    if services[name].get("build") and not one_shot and deployable(name):
         print("DEPLOY", name)
 for name in sorted(skipped):
     print("SKIP", name, skipped[name])

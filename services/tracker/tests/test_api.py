@@ -102,6 +102,14 @@ async def test_unknown_order_is_not_yet_visible_not_lost(client, contract):
     assert body["code"] == "ORDER_NOT_YET_VISIBLE"
 
 
+async def test_b_identifier_characters_are_accepted(client, projector, contract):
+    """B allows '.' and ':' in IDs (^[A-Za-z0-9_.:-]+$); so must the tracker and its API."""
+    await apply_all(projector, ev.just_accepted("ord.2026:7f3c"))
+    response = await client.get("/status/orders/ord.2026:7f3c")
+    assert response.status_code == 200
+    validate(contract, "OrderStatus", response.json())
+
+
 async def test_malformed_order_id_is_400(client, contract):
     response = await client.get("/status/orders/bad%20id!")
     assert response.status_code == 400

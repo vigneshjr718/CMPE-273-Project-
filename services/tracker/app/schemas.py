@@ -26,6 +26,7 @@ class Attempt(BaseModel):
     reason: str | None
     started_at: datetime | None
     updated_at: datetime
+    replaces_attempt_id: str | None = None
 
 
 class LineView(BaseModel):

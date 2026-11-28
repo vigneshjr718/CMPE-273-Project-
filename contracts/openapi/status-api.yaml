@@ -28,9 +28,9 @@ info:
       say how much it has seen so far.
 
     ## Statuses
-    TODO(B): `contracts/status-values.md` has not been published. The enums below copy B's current
-    code (`saga/states.py` and `aggregate()` in `saga/orchestrator.py` on the unmerged coordinator
-    branches) and must be re-checked once B publishes it.
+    Order and line values are B's, defined in `contracts/status-values.md` (B's payload `status`
+    and `line_status` are shown as received; the tracker does not re-derive them). The only
+    tracker-only value is `ACCEPTED`, before B has reported.
     **Clients must treat any status they don't recognize as "in progress", not as an error.**
 
     ## Security boundary
@@ -95,7 +95,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 code: INVALID_ORDER_ID
-                message: order_id must be 1-128 characters of A-Z, a-z, 0-9, '-' or '_'.
+                message: order_id must be 1-128 characters of A-Z, a-z, 0-9, '_', '.', ':' or '-'.
         '404':
           description: |
             The tracker has not received any event for this ID **yet**. This is NOT proof that the
@@ -160,35 +160,37 @@ components:
   schemas:
     OrderId:
       type: string
-      pattern: '^[A-Za-z0-9_-]{1,128}$'
+      pattern: '^[A-Za-z0-9_.:-]{1,128}$'
       description: TODO(A) confirm the ID format A assigns (B's samples use `demo-order-001`; A may use UUIDs).
       examples: [ord-7f3c9a]
 
     OrderStatusValue:
       type: string
       description: |
-        Order-level status. TODO(B): confirm with contracts/status-values.md.
-        - `ACCEPTED`: **set by the tracker, not B.** A accepted the order (`order.created` seen);
-          the coordinator has not reported yet.
-        - `PENDING`: the coordinator received the order (`workflow.accepted`).
-        - `PROCESSING`: lines are being quoted, reserved or replaced.
-        - `RESERVED`: every line is reserved or delivered.
-        - `PARTIALLY_RESERVED`: every line is reserved, delivered or unfulfilled, with at least one unfulfilled.
-        - `FULFILLED`: every line delivered. Final.
-        - `PARTIALLY_FULFILLED`: every line delivered or unfulfilled, at least one of each. Final.
-        - `UNFULFILLED`: no line could be fulfilled. Final.
-        - `RECONCILIATION_REQUIRED`: at least one line has an uncertain outcome (lost reply, unconfirmed
-          cancellation, or delivery past the deadline). This is not success; staff follow-up may be needed.
+        Order-level status, as defined in contracts/status-values.md (B is authoritative).
+        - `ACCEPTED`: **set by the tracker, never by B.** A accepted the order (`order.created`
+          seen); the coordinator has not reported yet.
+        - `PENDING`: the coordinator committed its acceptance (`workflow.accepted`).
+        - `PROCESSING`: quoting, reserving or replacement work in progress.
+        - `RESERVED`: every line RESERVED or DELIVERED, at least one still RESERVED.
+        - `PARTIALLY_RESERVED`: lines RESERVED/DELIVERED/UNFULFILLED, with at least one RESERVED
+          and one UNFULFILLED.
+        - `FULFILLED`: every line DELIVERED. Final.
+        - `PARTIALLY_FULFILLED`: every line DELIVERED or UNFULFILLED, at least one of each. Final.
+        - `UNFULFILLED`: every line UNFULFILLED. Final.
+        - `RECONCILIATION_REQUIRED`: an uncertain line or cancellation, exhausted recovery,
+          unavailable quotes, or a known late/unconfirmed overdue reservation needs attention.
+          Not success, and not failure either.
       enum: [ACCEPTED, PENDING, PROCESSING, RESERVED, PARTIALLY_RESERVED, FULFILLED, PARTIALLY_FULFILLED, UNFULFILLED, RECONCILIATION_REQUIRED]
 
     LineStatusValue:
       type: string
       description: |
-        Line state. TODO(B): confirm with contracts/status-values.md (copied from B's `LineState` enum).
-        `ACCEPTED` is set by the tracker only, before B has reported on the line.
-        Final: `DELIVERED`, `UNFULFILLED`.
-        Uncertain (the UI should show "checking with seller", never "failed"): `UNKNOWN`, `RECONCILING`,
-        `CANCELLATION_PENDING`, `RECONCILIATION_REQUIRED`.
+        Line state, as defined in contracts/status-values.md. `ACCEPTED` is set by the tracker
+        only, before B has reported on the line. Final: `DELIVERED` (possibly late) and
+        `UNFULFILLED`. `REPLACING` means the old reservation's cancellation is confirmed and a
+        successor is being sought. Uncertain (show "checking", never failed/cancelled/refunded):
+        `UNKNOWN`, `RECONCILING`, `CANCELLATION_PENDING`, `RECONCILIATION_REQUIRED`.
       enum: [ACCEPTED, PENDING, QUOTING, RESERVING, RESERVED, UNKNOWN, RECONCILING, CANCELLATION_PENDING, REPLACING, DELIVERED, UNFULFILLED, RECONCILIATION_REQUIRED]
 
     AttemptOutcome:
@@ -199,8 +201,13 @@ components:
         - `RESERVED`: `line.reserved`.
         - `REJECTED`: `line.reservation_rejected` (seller said no, with no side effect).
         - `UNCERTAIN`: `line.unknown` or reconciliation is still in progress.
-        - `CANCELLED`: `line.cancelled` (confirmed cancellation, for example before a replacement).
+        - `UNCERTAIN` also covers `line.cancelling` / `line.cancellation_deferred` (cancellation
+          not yet proven).
+        - `CANCELLED`: `line.cancelled` (terminal cancellation of that attempt; the line goes on
+          to REPLACING, it is not cancelled itself).
         - `DELIVERED`: `line.delivered`.
+        Other events (`line.quoting`, `line.replacement_started`, `line.unfulfilled`,
+        `line.delivery_*`) do not change an attempt's outcome.
       enum: [IN_PROGRESS, RESERVED, REJECTED, UNCERTAIN, CANCELLED, DELIVERED]
 
     Flags:
@@ -216,7 +223,11 @@ components:
           description: At least one outcome is uncertain and is being, or must be, reconciled.
         replaced:
           type: boolean
-          description: At least one seller reservation was cancelled and the part re-sourced.
+          description: |
+            A seller reservation was cancelled AND a successor reservation for the same line was
+            confirmed (successor RESERVED or DELIVERED, linked by `replaces_attempt_id`).
+            A cancellation with no successor yet, or a successor still RESERVING, is not
+            `replaced`.
         terminal:
           type: boolean
           description: No further changes are expected (every line is DELIVERED or UNFULFILLED).
@@ -231,7 +242,10 @@ components:
         estimated_delivery_at: { type: [string, 'null'], format: date-time }
         delivery_status:
           type: [string, 'null']
-          description: Last delivery status B reported from the seller (e.g. PENDING, IN_TRANSIT, DELIVERED). TODO(B/C) confirm values.
+          enum: [null, IN_TRANSIT, DELIVERED]
+          description: |
+            Last successful delivery observation B reported. null means no observation yet (not a
+            failure); a failed poll keeps the previous value.
         delivered_at: { type: [string, 'null'], format: date-time }
 
     Attempt:
@@ -246,6 +260,9 @@ components:
         reason: { type: [string, 'null'] }
         started_at: { type: [string, 'null'], format: date-time }
         updated_at: { type: string, format: date-time }
+        replaces_attempt_id:
+          type: [string, 'null']
+          description: For a replacement attempt, the cancelled attempt it replaces; otherwise null.
 
     LineStatus:
       type: object
@@ -264,9 +281,10 @@ components:
         reason:
           type: [string, 'null']
           description: |
-            Machine-readable reason from B, or null. Known values (TODO(B): finalize): DELIVERY_AFTER_DEADLINE,
-            DELIVERY_DEADLINE_PASSED_UNCONFIRMED, RETRY_BUDGET_EXHAUSTED, AWAITING_TERMINAL_FENCE,
-            CHECKING_ORIGINAL_RESERVATION, DELIVERY_LOOKUP_UNAVAILABLE, NO_ELIGIBLE_SELLER.
+            Machine-readable reason from B, or null. An open, extensible list (see
+            contracts/status-values.md), e.g. NO_ELIGIBLE_SELLER, DEADLINE_EXPIRED,
+            QUOTES_UNAVAILABLE, RESERVATION_OUTCOME_UNKNOWN, RETRY_BUDGET_EXHAUSTED,
+            AWAITING_TERMINAL_FENCE, DELIVERY_AFTER_DEADLINE, DELIVERED_AFTER_DEADLINE.
             The UI should show unknown reasons generically.
         flags: { $ref: '#/components/schemas/Flags' }
         selected_seller:
@@ -391,7 +409,7 @@ components:
               seller_id: seller-2
               attempt_id: 0b6f5f0e-2b1a-4c55-9a43-5d6c3b1f0a01
               estimated_delivery_at: '2026-11-24T21:00:00Z'
-              delivery_status: PENDING
+              delivery_status: null
               delivered_at: null
             attempt_count: 1
             attempts:
@@ -503,7 +521,7 @@ components:
               seller_id: seller-1
               attempt_id: c3e2a9b0-1f44-4d6a-bf0e-7a8d9e2c4f03
               estimated_delivery_at: '2026-11-25T08:00:00Z'
-              delivery_status: PENDING
+              delivery_status: null
               delivered_at: null
             attempt_count: 2
             attempts:
@@ -519,6 +537,7 @@ components:
                 reason: null
                 started_at: '2026-11-24T09:04:30Z'
                 updated_at: '2026-11-24T09:05:00Z'
+                replaces_attempt_id: 9d7c1b2a-5e6f-4a3b-8c9d-0e1f2a3b4c04
             last_updated: '2026-11-24T09:05:00Z'
 
     Unfulfilled:

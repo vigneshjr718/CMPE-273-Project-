@@ -29,7 +29,11 @@ lives. Never paste its contents into chat, issues or git.
 - **Published:** only the frontend/proxy on port 80. The firewall also allows 443 (for TLS if
   A's proxy adds it) and SSH.
 - **Internal only:** Postgres 5432 and Kafka 9092 on the `partstream` network. Services: order
-  8001, coordinator 8002, tracker 8004, sellers 8101-8105.
+  8001 (placeholder), coordinator 8002, tracker 8004, sellers 8101-8105.
+- **Coordinator (B) = one image, five processes:** `coordinator-migrate` (one-shot Alembic, after
+  db-init), `coordinator` (HTTP), `coordinator-intake` (order.created → B), `coordinator-relay`
+  (B → workflow.events) and `coordinator-worker` (calls the sellers). The worker is opt-in
+  (profile `coordinator-workflows`) until B and C sign off; without it, accepted orders wait.
 - **Persistent state:** Docker named volumes `postgres-data` and `kafka-data` under
   `/mnt/data/docker`, on the LUKS2-encrypted data disk `partstream-data` (20 GB balanced,
   deletion rule "keep disk", default snapshot schedule).
@@ -49,8 +53,11 @@ infra/cloud/deploy.sh                   # pull the checked-out branch; build + s
                                         #   that has code + Dockerfile; prints the skipped placeholders
 infra/cloud/deploy.sh --list            # only show what would be deployed / skipped
 infra/cloud/deploy.sh tracker           # exactly this service (plus dependencies)
+infra/cloud/deploy.sh coordinator-worker   # the opt-in worker (must be named explicitly)
 DEPLOY_BRANCH=main infra/cloud/deploy.sh tracker   # switch branches (e.g. after the PR merges)
 ```
+Today the default deploys coordinator, coordinator-intake, coordinator-relay, seller-1..5 and
+tracker. order and frontend are skipped until A's code lands.
 Internal health checks (the ports are not published, so run them inside the network):
 ```bash
 $C exec tracker python -c "import urllib.request as u; print(u.urlopen('http://localhost:8004/ready').read().decode())"
@@ -62,6 +69,37 @@ not parse. The tracker keeps running. Inspect the messages with:
 $C exec -T postgres psql -U postgres -d tracker_db -c \
   "SELECT id, topic, kafka_partition, kafka_offset, reason, event_id, received_at FROM dead_letter_events ORDER BY id DESC LIMIT 20"
 ```
+
+## Coordinator first start (once per new consumer group)
+
+B's intake never guesses where to start reading (`auto_offset_reset=none`). A brand-new group
+`coordinator-v1` must be initialized deliberately, once. Until B fixes the empty-partition
+problem (below), do it in this order:
+```bash
+C="docker compose -f infra/docker-compose.yml --profile apps"
+K="$C exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group coordinator-v1"
+$C stop coordinator-intake
+$C run --rm --no-deps coordinator-intake python -m app.tools.consume_orders --bootstrap-earliest
+$K --describe            # every order.created partition needs a CURRENT-OFFSET (not "-")
+# Workaround: B's bootstrap only commits partitions that held a record. For each partition
+# still showing "-" (and ONLY those), initialize it to the beginning:
+$K --reset-offsets --to-earliest --topic order.created:<p>[,<p>...] --execute
+$C up -d coordinator-intake
+```
+Symptom if skipped: `coordinator-intake` keeps restarting with `NoOffsetForPartitionError`.
+Never reset partitions that already have an offset; that would re-deliver old orders.
+
+## Seller fault injection (demos)
+
+Seller ports are internal on the VM, so call `/admin/faults` from inside a seller container.
+The token is `SELLER_ADMIN_TOKEN` from `infra/.env`; empty disables `/admin/*`.
+```bash
+fault() {  # fault <seller-N> <port> '<json>'   e.g. fault seller-3 8103 '{"endpoint":"quotes","delay_ms":3000}'
+  $C exec -T "$1" python -c "import os,sys,urllib.request as u; r=u.Request('http://localhost:$2/admin/faults', data=sys.argv[1].encode(), method='POST', headers={'X-Admin-Token': os.environ['ADMIN_TOKEN'], 'content-type': 'application/json'}); print(u.urlopen(r).read().decode())" "$3"
+}
+```
+Clear with the same request using `method='DELETE'` and no body. Endpoints and options are in
+`services/seller/README.md` ("Fault injection").
 
 ## Reboot test (do before Dec 7, and after any VM change)
 
@@ -167,6 +205,8 @@ done
 # 2. Copy those lines into infra/.env and drop the old URL lines:
 sed -i '/_DATABASE_URL=/d; /_DB_PASSWORD=/d' infra/.env
 grep '_DB_PASSWORD=' ~/partstream-secrets.txt >> infra/.env
+# 3. Seller fault-injection token (team only). Leave it empty to disable /admin/*:
+grep -q '^SELLER_ADMIN_TOKEN=' infra/.env || echo "SELLER_ADMIN_TOKEN=$(openssl rand -hex 16)" >> infra/.env
 infra/cloud/deploy.sh tracker
 ```
 
@@ -186,6 +226,8 @@ infra/cloud/deploy.sh tracker
 | Symptom | Check |
 |---|---|
 | Site down from outside | `$C ps`; is the frontend running; firewall tags `http-server`; static IP still attached |
+| coordinator-intake restarting | `NoOffsetForPartitionError` → see "Coordinator first start" |
+| Orders stay ACCEPTED/PENDING | Is `coordinator-worker` running (opt-in)? Is the relay up? `$C logs coordinator-intake coordinator-worker coordinator-relay` |
 | No app starts after deploy | `$C logs db-init kafka-init`: missing `*_DB_PASSWORD`, SQL error, or topic problem |
 | Tracker not ready | `/ready` checks: `database_and_migrations` failed → Postgres/credentials; consumer `restarting` → `$C logs kafka tracker` |
 | Kafka unhealthy | `$C logs --tail=200 kafka`; disk space; never delete `kafka-data` to "fix" it |
