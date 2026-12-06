@@ -3,15 +3,10 @@
 #
 #   Without --profile apps: only postgres, kafka and the one-shot db-init / kafka-init
 #   With    --profile apps: also every application service
-#   --profile coordinator-workflows: B's opt-in coordinator-worker (calls the sellers)
 #
-# This base file is the cloud-safe layout: ONLY the frontend/proxy publishes a
+# This base file is the cloud-safe layout: ONLY the proxy (Caddy) publishes a
 # host port. For local development, add -f infra/docker-compose.dev.yml, which
 # publishes 127.0.0.1-only ports for postgres, kafka and each API.
-#
-# PLACEHOLDER blocks are marked "PLACEHOLDER — owner: X". To claim yours, send D a
-# PR (or a compose fragment) that replaces the whole block. Keep the service name,
-# port, network and the depends_on conditions unless agreed otherwise.
 #
 # Secrets/config come from infra/.env (copy infra/.env.example; never commit .env).
 
@@ -171,20 +166,50 @@ services:
   # All app services are in the "apps" profile, so starting infra alone works before
   # every owner has a Dockerfile. Add `--profile apps` to start them.
 
-  # PLACEHOLDER — owner: A (order service, port 8001, order_db)
+  # ---- Owner: A. Order service (port 8001, order_db), from services/order/compose.fragment.yaml.
+  # One-shot: A's Alembic migrations, only order_db, after D's db-init.
+  order-migrate:
+    profiles: [apps]
+    build: &order-build
+      context: ../services/order
+    restart: "no"
+    command: [python, -m, alembic, upgrade, head]
+    environment: &order-environment
+      # Built from the same password db-init uses, so the two cannot drift (hex: URL-safe).
+      ORDER_DATABASE_URL: postgresql+asyncpg://order_svc:${ORDER_DB_PASSWORD:?set ORDER_DB_PASSWORD in infra/.env}@postgres:5432/order_db
+      ORDER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_CREATED_TOPIC: order.created
+      ORDER_KAFKA_ENABLED: "true"
+      ORDER_STATUS_BASE_URL: http://tracker:8004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    networks: [partstream]
+    logging: *default-logging
+
+  # HTTP API + web page + outbox relay to order.created. Reached from outside only via proxy.
   order:
     profiles: [apps]
-    build:
-      context: ../services/order
+    build: *order-build
     restart: unless-stopped
     env_file:
       - path: ../services/order/.env
         required: false
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092   # A: rename to your prefixed variable
+    environment: *order-environment
     expose:
       - "8001"
-    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      order-migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
     networks: [partstream]
     logging: *default-logging
 
@@ -217,12 +242,9 @@ services:
     <<: *coordinator-runtime
     command: [python, -m, app.tools.consume_orders, --watch]
 
-  # Saved Saga jobs -> seller HTTP calls. Kept behind its own profile, as B asked, until B
-  # and C sign off the seller API/fencing in production. Start it with
-  # `--profile coordinator-workflows`, or name it: infra/cloud/deploy.sh coordinator-worker
+  # Saved Saga jobs -> seller HTTP calls. On by default (profile "apps").
   coordinator-worker:
     <<: *coordinator-runtime
-    profiles: [coordinator-workflows]
     command: [python, -m, app.tools.run_workflows, --watch]
 
   # B outbox -> workflow.events (what the tracker consumes).
@@ -348,22 +370,28 @@ services:
     networks: [partstream]
     logging: *default-logging
 
-  # PLACEHOLDER — owner: A (frontend + public proxy). The ONLY publicly exposed service.
-  # A: if you split this into a Caddy "proxy" + static "frontend", only the proxy keeps
-  # the published port (routes: / -> frontend, /api/orders -> order:8001,
-  # /api/status -> tracker:8004).
-  frontend:
+  # Public proxy (Caddy): the ONLY service that publishes a host port. Routes are in
+  # infra/proxy/Caddyfile: /api/status/* -> tracker, /api/orders* and / -> order.
+  # Sellers' /admin/* fault injection has no route, so it is never reachable from outside.
+  proxy:
     profiles: [apps]
-    build:
-      context: ../services/frontend
+    image: caddy:2.10.2-alpine
     restart: unless-stopped
     ports:
       - "${PUBLIC_HTTP_PORT:-80}:80"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
     depends_on:
       order:
-        condition: service_started
+        condition: service_healthy
       tracker:
-        condition: service_started
+        condition: service_healthy
     networks: [partstream]
     logging: *default-logging
 
@@ -374,3 +402,4 @@ networks:
 volumes:
   postgres-data:
   kafka-data:
+  caddy-data:

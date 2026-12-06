@@ -26,14 +26,13 @@ lives. Never paste its contents into chat, issues or git.
 
 - One VM runs everything with Docker Compose (`infra/docker-compose.yml` only, **no** dev
   override).
-- **Published:** only the frontend/proxy on port 80. The firewall also allows 443 (for TLS if
-  A's proxy adds it) and SSH.
+- **Published:** only the Caddy `proxy` on port 80 (routes in `infra/proxy/Caddyfile`). The
+  firewall also allows 443 (for TLS later) and SSH. Seller `/admin/*` has no proxy route.
 - **Internal only:** Postgres 5432 and Kafka 9092 on the `partstream` network. Services: order
-  8001 (placeholder), coordinator 8002, tracker 8004, sellers 8101-8105.
+  8001 (+ one-shot `order-migrate`), coordinator 8002, tracker 8004, sellers 8101-8105.
 - **Coordinator (B) = one image, five processes:** `coordinator-migrate` (one-shot Alembic, after
   db-init), `coordinator` (HTTP), `coordinator-intake` (order.created → B), `coordinator-relay`
-  (B → workflow.events) and `coordinator-worker` (calls the sellers). The worker is opt-in
-  (profile `coordinator-workflows`) until B and C sign off; without it, accepted orders wait.
+  (B → workflow.events) and `coordinator-worker` (calls the sellers, on by default).
 - **Persistent state:** Docker named volumes `postgres-data` and `kafka-data` under
   `/mnt/data/docker`, on the LUKS2-encrypted data disk `partstream-data` (20 GB balanced,
   deletion rule "keep disk", default snapshot schedule).
@@ -50,18 +49,16 @@ C="docker compose -f infra/docker-compose.yml --profile apps"
 $C ps                                   # status and health
 $C logs -f --tail=100 tracker           # JSON logs (also shipped by the Ops Agent)
 infra/cloud/deploy.sh                   # pull the checked-out branch; build + start every app service
-                                        #   that has code + Dockerfile; prints the skipped placeholders
 infra/cloud/deploy.sh --list            # only show what would be deployed / skipped
 infra/cloud/deploy.sh tracker           # exactly this service (plus dependencies)
-infra/cloud/deploy.sh coordinator-worker   # the opt-in worker (must be named explicitly)
 DEPLOY_BRANCH=main infra/cloud/deploy.sh tracker   # switch branches (e.g. after the PR merges)
 ```
-Today the default deploys coordinator, coordinator-intake, coordinator-relay, seller-1..5 and
-tracker. order and frontend are skipped until A's code lands.
+The default deploys proxy, order, coordinator, coordinator-intake, coordinator-relay,
+coordinator-worker, seller-1..5 and tracker.
 Internal health checks (the ports are not published, so run them inside the network):
 ```bash
 $C exec tracker python -c "import urllib.request as u; print(u.urlopen('http://localhost:8004/ready').read().decode())"
-curl -s http://<STATIC_IP>/api/status/orders/<order_id>     # public path, once A's proxy is deployed
+curl -s http://<STATIC_IP>/api/status/orders/<order_id>     # public path, through the proxy
 ```
 `/ready` → `checks.dead_letter_events` > 0 means some producer sent a message the tracker could
 not parse. The tracker keeps running. Inspect the messages with:
@@ -73,19 +70,14 @@ $C exec -T postgres psql -U postgres -d tracker_db -c \
 ## Coordinator first start (once per new consumer group)
 
 B's intake never guesses where to start reading (`auto_offset_reset=none`). A brand-new group
-`coordinator-v1` must be initialized deliberately, once. Until B fixes the empty-partition
-problem (below), do it in this order:
+`coordinator-v1` (fresh volume) must be initialized deliberately, once:
 ```bash
 C="docker compose -f infra/docker-compose.yml --profile apps"
-K="$C exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group coordinator-v1"
-$C stop coordinator-intake
-$C run --rm --no-deps coordinator-intake python -m app.tools.consume_orders --bootstrap-earliest
-$K --describe            # every order.created partition needs a CURRENT-OFFSET (not "-")
-# Workaround: B's bootstrap only commits partitions that held a record. For each partition
-# still showing "-" (and ONLY those), initialize it to the beginning:
-$K --reset-offsets --to-earliest --topic order.created:<p>[,<p>...] --execute
+$C run --rm coordinator-intake python -m app.tools.consume_orders --bootstrap-earliest
+$C exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092   --group coordinator-v1 --describe   # every order.created partition shows a CURRENT-OFFSET
 $C up -d coordinator-intake
 ```
+Since B's PR #18 this also commits offsets for empty partitions, so no manual reset is needed.
 Symptom if skipped: `coordinator-intake` keeps restarting with `NoOffsetForPartitionError`.
 Never reset partitions that already have an offset; that would re-deliver old orders.
 
@@ -225,9 +217,9 @@ infra/cloud/deploy.sh tracker
 
 | Symptom | Check |
 |---|---|
-| Site down from outside | `$C ps`; is the frontend running; firewall tags `http-server`; static IP still attached |
+| Site down from outside | `$C ps`; is the proxy running; firewall tags `http-server`; static IP still attached |
 | coordinator-intake restarting | `NoOffsetForPartitionError` → see "Coordinator first start" |
-| Orders stay ACCEPTED/PENDING | Is `coordinator-worker` running (opt-in)? Is the relay up? `$C logs coordinator-intake coordinator-worker coordinator-relay` |
+| Orders stay ACCEPTED/PENDING | Is `coordinator-worker` running? Is the relay up? `$C logs coordinator-intake coordinator-worker coordinator-relay` |
 | No app starts after deploy | `$C logs db-init kafka-init`: missing `*_DB_PASSWORD`, SQL error, or topic problem |
 | Tracker not ready | `/ready` checks: `database_and_migrations` failed → Postgres/credentials; consumer `restarting` → `$C logs kafka tracker` |
 | Kafka unhealthy | `$C logs --tail=200 kafka`; disk space; never delete `kafka-data` to "fix" it |

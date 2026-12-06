@@ -1,0 +1,28 @@
+# Public entry point (the only service with a published port). Owner: D, routes agreed with A.
+#   /api/status/*  -> tracker:8004  (/api stripped: /status/orders/{id})
+#   /api/orders*   -> order:8001    (/api stripped: /orders, /orders/{id})
+#   everything else -> order:8001   (the web page at /)
+# Sellers (and their /admin/* fault injection), the coordinator, Postgres and Kafka have no
+# route here, so they are unreachable from outside.
+# Plain HTTP on :80. For HTTPS, replace ":80" with a domain name and publish 443 too.
+{
+	admin off
+}
+
+:80 {
+	handle /api/status/* {
+		uri strip_prefix /api
+		reverse_proxy tracker:8004
+	}
+	handle /api/orders* {
+		uri strip_prefix /api
+		reverse_proxy order:8001
+	}
+	handle {
+		reverse_proxy order:8001
+	}
+	log {
+		output stdout
+		format console
+	}
+}

@@ -5,17 +5,16 @@
 #   infra/cloud/deploy.sh tracker coordinator   # exactly these (plus their dependencies)
 #   infra/cloud/deploy.sh --list                # only print what the default would deploy/skip
 #
-# Default (no service names): deploys every service in the "apps" profile whose build context
-# has its Dockerfile, and skips the rest. Placeholders, whose code doesn't exist yet, can't be
+# Default (no service names): deploys every long-running service in the "apps" profile: image
+# services (the proxy) and those whose build context has its Dockerfile; it skips the rest. Placeholders, whose code doesn't exist yet, can't be
 # built. A service that depends on a skipped one is skipped too. Skipped services are printed.
-# Explicit service names are passed to compose unchanged. Services in other profiles (e.g.
-# coordinator-worker in "coordinator-workflows") start only when named explicitly.
+# Explicit service names are passed to compose unchanged.
 #
 #   DEPLOY_BRANCH=<branch>   branch to deploy (default: the branch currently checked out)
 #   SKIP_DATA_DISK_CHECK=1   skip the encrypted-disk checks (never on the real VM)
 #
 # Uses ONLY infra/docker-compose.yml. The dev override (which publishes Postgres/Kafka/API
-# ports) is never loaded, so only the frontend/proxy port is exposed.
+# ports) is never loaded, so only the proxy port is exposed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -64,7 +63,8 @@ for name in sorted(services):
     # One-shot jobs (restart "no", e.g. coordinator-migrate) run as dependencies; naming them
     # under `up --wait` would treat their normal exit as a failure.
     one_shot = services[name].get("restart") == "no"
-    if services[name].get("build") and not one_shot and deployable(name):
+    in_apps = "apps" in (services[name].get("profiles") or [])
+    if in_apps and not one_shot and deployable(name):
         print("DEPLOY", name)
 for name in sorted(skipped):
     print("SKIP", name, skipped[name])
