@@ -17,10 +17,25 @@ in `contracts/status-values.md`. B's event intake and recovery rules are explain
 in the [numbered system architecture](../../docs/ARCHITECTURE.md) and
 [coordinator recovery diagrams](../../docs/COORDINATOR_RECOVERY.md).
 
-The main baseline includes B's bootstrap-offset fix from PR #18. D's integrated
-Compose/tracker changes and A's UI/service are still integration follow-ups at this
-documentation baseline. Check [TRACKER_INTEGRATION.md](TRACKER_INTEGRATION.md) and
-the root README before treating the full customer application as runnable.
+The main baseline includes B's bootstrap-offset fix from PR #18. The full-stack
+integration in [PR #21](https://github.com/vigneshjr718/CMPE-273-Project-/pull/21)
+combines A's Order Service/UI (#16, commit `5da0527`) and D's Compose/tracker work
+(#17). The configuration is present on that integration branch; main receives it
+when the PR merges. The PR is open at this documentation update.
+
+The canonical [Compose configuration](../../infra/docker-compose.yml) runs B's
+HTTP API, intake, workflow worker and outbox relay separately, following a one-shot
+migration. The worker starts in the default `apps` profile with the five configured
+team sellers; no separate `coordinator-workflows` profile is required. B approves
+this startup configuration; seller and shared deployment approval remain with C/D.
+Only the public proxy publishes port 80. It strips `/api` from order/status routes;
+the coordinator and seller admin endpoints have no public proxy route.
+
+Alicia reports a fresh-volume local run through that proxy reaching `RESERVED`,
+same-key order deduplication, and fallback after a slow seller quote. These are
+integration-owner-reported results, not independently repeated cloud evidence.
+Follow the [operations runbook](../../docs/runbook.md), including deliberate
+one-time initialization for a new intake consumer group. Preserve existing offsets.
 
 **Remaining:** joint deployed A/B/C/D customer-flow and failure/recovery checks,
 deployed end-to-end performance, and final report/demo evidence. The local
@@ -84,9 +99,10 @@ docker run --rm --env-file .env -p 127.0.0.1:8002:8002 partstream-coordinator:lo
 
 Inside a container, localhost refers to that container. Set database/seller/
 broker addresses to the agreed Compose service names rather than host addresses.
-Provide D the [compose.fragment.yaml](compose.fragment.yaml) example; D owns
-merging it into infra/docker-compose.yml. No DB/broker/seller services are
-created by this package.
+The [compose.fragment.yaml](compose.fragment.yaml) file is a component example.
+Use D's canonical [infra/docker-compose.yml](../../infra/docker-compose.yml) for
+the integrated runtime; do not combine the fragment with it. No DB/broker/seller
+services are created by this package alone.
 
 ## Dependencies
 Requirements and transitive constraints record the Python 3.12 resolution tested
@@ -112,5 +128,6 @@ Run `alembic upgrade head` after schema updates. Migration `0005_workflow_jobs`
 adds/backfills workflow jobs while preserving accepted orders, attempts,
 cancellation/delivery evidence and saved outbox events.
 
-Live A/C/D integration, broader deployment verification, benchmarks and final
-diagrams/report remain pending against agreed team contracts.
+Architecture diagrams and the local intake benchmark are complete. Remaining
+shared verification covers the deployed customer journey, an agreed seller-fault
+scenario, worker recovery with real sellers, and final report/demo evidence.
