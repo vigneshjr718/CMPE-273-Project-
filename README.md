@@ -49,9 +49,9 @@ establish that the deployed application works end to end.
 | C · Five seller instances | Soumya | Provide quotes, protect inventory, handle idempotent reservations, and retain cancellation/fencing evidence. One codebase runs with five configurations and separate databases. |
 | D · Tracker, Status API and infrastructure | Alicia | Project Kafka events into customer status; integrate Compose, proxy routing, and cloud deployment. |
 
-## Numbered architecture
+## Architecture Diagram
 
-This is the logical application flow. Solid arrows show HTTP requests; dashed arrows
+This is the logical application flow. Solid arrows show HTTP requests, dashed arrows
 show Kafka event publication/consumption. Responses return to the requesting caller.
 Storage and deployment boundaries are detailed in [Architecture](docs/ARCHITECTURE.md).
 
