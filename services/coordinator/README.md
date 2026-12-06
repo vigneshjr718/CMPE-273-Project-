@@ -4,42 +4,28 @@ Package B coordinates order fulfillment through durable workflows, seller adapte
 Kafka intake and outbox publication. It owns its service code and database state.
 
 ## Current status
-Implemented: the component foundation below, transactional order acceptance
-(see INGESTION.md), and a persisted normal reservation workflow driven manually
-(see RESERVATIONS.md). Quote/reservation calls are isolated behind provisional
-seller adapters. Every attempt/key is saved before the external reservation call;
-confirmation and outgoing event are saved atomically. PostgreSQL session locks
-serialize order drivers. Repeating a completed reservation flow does not reserve
-again. Bounded lookup/same-key replay reconciliation is now implemented through
-a separate manual driver (see RECONCILIATION.md). Its budget and retry schedule
-are persisted, and uncertainty remains visible when it cannot be resolved.
-The saved outbox can now be published by a separate bounded Kafka relay CLI
-(see OUTBOX.md), using the original event ID/payload and order ID as the key.
-Delivery observations can now be checked with a separate per-order polling CLI
-(see DELIVERY.md). Poll schedules/backoff and versioned evidence are persisted.
-Late or unconfirmed overdue delivery remains visible; confirmed delivery can
-complete a line. Confirmed cancellation/fencing and safe replacement are now
-available through a separate manual CLI (see REPLACEMENT.md). Unknown cancellation
-stays visibly pending; replacement requires a persisted terminal fence receipt.
 
-Incoming Kafka order intake is available through a separate bounded/watch CLI
-(see ORDER_CONSUMER.md), with explicit offset commits after durable acceptance.
-It creates PENDING workflows without invoking sellers.
+Implemented: transactional order intake; concurrent seller quote collection;
+durable reservation attempts; bounded lookup and same-key replay reconciliation;
+transactional outbox publication; delivery polling; confirmed cancellation/fencing
+and safe replacement; and persisted workflow scheduling with restart recovery.
+Intake, the workflow worker, outbox relay, and HTTP API run as separate processes.
+The API's readiness check covers its database and migrations, not worker progress.
 
-Durable workflow scheduling is now implemented in a separate worker process
-(see SCHEDULER.md). Intake creates a durable job atomically; due jobs resume
-reservation/reconciliation/delivery/cancellation work under the same order lock.
-A two-scenario OS-process restart demo has been verified against real PostgreSQL
-with controlled HTTP sellers; see [VERIFICATION.md](VERIFICATION.md).
+Shared event schemas are published in `contracts/events/`, with status definitions
+in `contracts/status-values.md`. B's event intake and recovery rules are explained
+in the [numbered system architecture](../../docs/ARCHITECTURE.md) and
+[coordinator recovery diagrams](../../docs/COORDINATOR_RECOVERY.md).
 
-**Remaining:** live A/C/D integration, broader deployment/failure verification,
-benchmarks and final diagrams/report. The manual driver conservatively marks an interrupted
-RESERVING attempt UNKNOWN rather than creating a fresh reservation. There is
-deliberately no public endpoint that pretends to accept/process orders.
+The main baseline includes B's bootstrap-offset fix from PR #18. D's integrated
+Compose/tracker changes and A's UI/service are still integration follow-ups at this
+documentation baseline. Check [TRACKER_INTEGRATION.md](TRACKER_INTEGRATION.md) and
+the root README before treating the full customer application as runnable.
 
-All incoming-event/quote shapes and topic names are **proposals**, not approved
-team contracts. See [integration-proposal.md](integration-proposal.md).
-Shared contract files should be a separate reviewed change later.
+**Remaining:** joint deployed A/B/C/D customer-flow and failure/recovery checks,
+B benchmarks, and final report/demo evidence. Controlled demos and component tests
+are recorded separately in [VERIFICATION.md](VERIFICATION.md); they do not alone
+prove the deployed full stack.
 
 ## Quick local verification (Python 3.12)
 From the repository root:
@@ -66,8 +52,8 @@ python -m uvicorn app.main:app --port 8002 --no-access-log
 
 Open http://localhost:8002/health and http://localhost:8002/docs.
 Without a configured, migrated database, /ready correctly returns HTTP 503.
-/ready checks this component's database and migration revision only. Kafka and
-worker readiness must be added to the combined deployment later. The relay is a
+/ready checks this component's database and migration revision only. Kafka connectivity and
+worker progress need separate operational checks. The relay is a
 separate CLI/process, so /ready does not certify its health or Kafka connectivity.
 Health/readiness identify the implementation as durable_workflows;
 workers=not_started_in_http_process keeps the separate-process boundary explicit.
@@ -109,7 +95,7 @@ The constraints file includes test-package pins but they are installed only by
 requirements-dev.txt. Do not commit .env, virtual environments or test DBs.
 
 ## Guides and verification
-- [TRACKER_INTEGRATION.md](TRACKER_INTEGRATION.md): B/D contracts, deployment overlay and compatibility checks.
+- [TRACKER_INTEGRATION.md](TRACKER_INTEGRATION.md): B/D contracts, shared Compose integration and compatibility checks.
 - [INGESTION.md](INGESTION.md): transactional order acceptance and replay.
 - [RESERVATIONS.md](RESERVATIONS.md): persisted attempts and normal allocation.
 - [RECONCILIATION.md](RECONCILIATION.md): uncertain reservation recovery.
