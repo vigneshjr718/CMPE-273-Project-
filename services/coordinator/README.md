@@ -20,8 +20,7 @@ in the [numbered system architecture](../../docs/ARCHITECTURE.md) and
 The main baseline includes B's bootstrap-offset fix from PR #18. The full-stack
 integration in [PR #21](https://github.com/vigneshjr718/CMPE-273-Project-/pull/21)
 combines A's Order Service/UI (#16, commit `5da0527`) and D's Compose/tracker work
-(#17). The configuration is present on that integration branch; main receives it
-when the PR merges. The PR is open at this documentation update.
+(#17). PR #21 is merged; the integrated configuration is now on main.
 
 The canonical [Compose configuration](../../infra/docker-compose.yml) runs B's
 HTTP API, intake, workflow worker and outbox relay separately, following a one-shot
