@@ -124,150 +124,302 @@
   </section>
 
   <script>
-    const API_PREFIX = "/api";
-    const STATUS_POLL_INTERVAL_MS = 2500;
+   const API_PREFIX = "/api";
+const STATUS_POLL_INTERVAL_MS = 2500;
+const PENDING_SUBMISSION_KEY = "partstream.pendingSubmission";
 
-    const dateInput = document.querySelector("#needed-by");
-    const orderForm = document.querySelector("#order-form");
-    const lookupInput = document.querySelector("#lookup");
-    const lookupButton = document.querySelector("#lookup-button");
-    const submitButton = document.querySelector("#submit-button");
-    const result = document.querySelector("#result");
+let pollGeneration = 0;
+let activePollController = null;
 
-    dateInput.value = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000
-    ).toISOString().slice(0, 16);
+const dateInput = document.querySelector("#needed-by");
+const orderForm = document.querySelector("#order-form");
+const lookupInput = document.querySelector("#lookup");
+const lookupButton = document.querySelector("#lookup-button");
+const submitButton = document.querySelector("#submit-button");
+const result = document.querySelector("#result");
 
-    function showResult(message) {
-      result.textContent = message;
+dateInput.value = new Date(
+  Date.now() + 7 * 24 * 60 * 60 * 1000
+).toISOString().slice(0, 16);
+
+function showResult(message) {
+  result.textContent = message;
+}
+
+function showJson(value) {
+  result.textContent = JSON.stringify(value, null, 2);
+}
+
+function createIdempotencyKey() {
+  const cryptoObject = window.crypto;
+
+  if (
+    cryptoObject &&
+    typeof cryptoObject.randomUUID === "function"
+  ) {
+    return `web-${cryptoObject.randomUUID()}`;
+  }
+
+  if (
+    cryptoObject &&
+    typeof cryptoObject.getRandomValues === "function"
+  ) {
+    const bytes = new Uint8Array(16);
+    cryptoObject.getRandomValues(bytes);
+
+    const randomText = Array.from(bytes)
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join("");
+
+    return `web-${Date.now()}-${randomText}`;
+  }
+
+  return `web-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}-${Math.random()
+    .toString(36)
+    .slice(2)}`;
+}
+
+function getRequestBody() {
+  return {
+    lines: [
+      {
+        part_id: document.querySelector("#part").value,
+        quantity: Number(
+          document.querySelector("#quantity").value
+        ),
+        needed_by: new Date(
+          dateInput.value
+        ).toISOString(),
+      },
+    ],
+  };
+}
+
+function requestFingerprint(requestBody) {
+  return JSON.stringify(requestBody);
+}
+
+function getOrCreatePendingSubmission(requestBody) {
+  const fingerprint = requestFingerprint(requestBody);
+
+  try {
+    const stored = sessionStorage.getItem(
+      PENDING_SUBMISSION_KEY
+    );
+
+    if (stored) {
+      const parsed = JSON.parse(stored);
+
+      if (parsed.fingerprint === fingerprint) {
+        return parsed;
+      }
     }
+  } catch {
+    // Continue by creating a new key.
+  }
 
-    function showJson(value) {
-      result.textContent = JSON.stringify(value, null, 2);
+  const submission = {
+    fingerprint,
+    idempotencyKey: createIdempotencyKey(),
+  };
+
+  try {
+    sessionStorage.setItem(
+      PENDING_SUBMISSION_KEY,
+      JSON.stringify(submission)
+    );
+  } catch {
+    // The in-memory submission still protects retries in this page.
+  }
+
+  return submission;
+}
+
+function clearPendingSubmission() {
+  try {
+    sessionStorage.removeItem(PENDING_SUBMISSION_KEY);
+  } catch {
+    // Nothing else is required if storage is unavailable.
+  }
+}
+
+async function getOrderStatus(orderId, signal) {
+  const response = await fetch(
+    `${API_PREFIX}/status/orders/${encodeURIComponent(orderId)}`,
+    {
+      signal,
+      cache: "no-store",
+      headers: {
+        "Cache-Control": "no-cache",
+      },
     }
+  );
 
-    async function getOrderStatus(orderId) {
-      const response = await fetch(
-        `${API_PREFIX}/status/orders/${encodeURIComponent(orderId)}`
+  let data = {};
+
+  try {
+    data = await response.json();
+  } catch {
+    data = {};
+  }
+
+  return {
+    response,
+    data,
+  };
+}
+
+function waitBeforeRetry(signal) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      resolve,
+      STATUS_POLL_INTERVAL_MS
+    );
+
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Polling cancelled", "AbortError"));
+      },
+      { once: true }
+    );
+  });
+}
+
+async function pollStatus(orderId) {
+  const currentGeneration = ++pollGeneration;
+
+  if (activePollController) {
+    activePollController.abort();
+  }
+
+  const controller = new AbortController();
+  activePollController = controller;
+
+  showResult(
+    `Order ${orderId} was accepted. Checking tracker status...`
+  );
+
+  while (currentGeneration === pollGeneration) {
+    try {
+      const { response, data } = await getOrderStatus(
+        orderId,
+        controller.signal
       );
 
-      let data = {};
-
-      try {
-        data = await response.json();
-      } catch {
-        data = {};
-      }
-
-      return {
-        response,
-        data,
-      };
-    }
-
-    async function pollStatus(orderId) {
-      showResult(
-        `Order ${orderId} was accepted. Checking tracker status...`
-      );
-
-      while (true) {
-        try {
-          const { response, data } = await getOrderStatus(orderId);
-
-          if (response.status === 404) {
-            showResult(
-              `Order ${orderId} was accepted and is still being processed.`
-            );
-          } else if (response.status === 503) {
-            showResult(
-              "The status service is temporarily unavailable. Retrying..."
-            );
-          } else if (response.ok) {
-            showJson(data);
-
-            if (data.flags && data.flags.terminal === true) {
-              return;
-            }
-          } else {
-            showResult(
-              data.message || "Unable to retrieve order status."
-            );
-          }
-        } catch (error) {
-          showResult(
-            "Unable to reach the status service. Retrying..."
-          );
-        }
-
-        await new Promise((resolve) => {
-          setTimeout(resolve, STATUS_POLL_INTERVAL_MS);
-        });
-      }
-    }
-
-    orderForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      submitButton.disabled = true;
-      showResult("Submitting order...");
-
-      const requestBody = {
-        lines: [
-          {
-            part_id: document.querySelector("#part").value,
-            quantity: Number(
-              document.querySelector("#quantity").value
-            ),
-            needed_by: new Date(
-              dateInput.value
-            ).toISOString(),
-          },
-        ],
-      };
-
-      const idempotencyKey = `web-${crypto.randomUUID()}`;
-
-      try {
-        const response = await fetch(
-          `${API_PREFIX}/orders`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Idempotency-Key": idempotencyKey,
-            },
-            body: JSON.stringify(requestBody),
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          showJson(data);
-          return;
-        }
-
-        lookupInput.value = data.order_id;
-        await pollStatus(data.order_id);
-      } catch (error) {
-        showResult(
-          "Unable to submit the order. Please try again."
-        );
-      } finally {
-        submitButton.disabled = false;
-      }
-    });
-
-    lookupButton.addEventListener("click", async () => {
-      const orderId = lookupInput.value.trim();
-
-      if (!orderId) {
-        showResult("Enter an order ID first.");
+      if (currentGeneration !== pollGeneration) {
         return;
       }
 
-      await pollStatus(orderId);
-    });
+      if (response.status === 404) {
+        showResult(
+          `Order ${orderId} was accepted and is still being processed.`
+        );
+      } else if (response.status === 503) {
+        showResult(
+          "The status service is temporarily unavailable. Retrying..."
+        );
+      } else if (response.ok) {
+        showJson(data);
+
+        if (
+          data.flags &&
+          data.flags.terminal === true
+        ) {
+          return;
+        }
+      } else {
+        showResult(
+          data.message ||
+          "Unable to retrieve order status."
+        );
+        return;
+      }
+
+      await waitBeforeRetry(controller.signal);
+    } catch (error) {
+      if (error.name === "AbortError") {
+        return;
+      }
+
+      if (currentGeneration !== pollGeneration) {
+        return;
+      }
+
+      showResult(
+        "Unable to reach the status service. Retrying..."
+      );
+
+      try {
+        await waitBeforeRetry(controller.signal);
+      } catch {
+        return;
+      }
+    }
+  }
+}
+
+orderForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  submitButton.disabled = true;
+
+  const requestBody = getRequestBody();
+  const submission = getOrCreatePendingSubmission(
+    requestBody
+  );
+
+  showResult("Submitting order...");
+
+  try {
+    const response = await fetch(
+      `${API_PREFIX}/orders`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": submission.idempotencyKey,
+        },
+        body: JSON.stringify(requestBody),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      showJson(data);
+      return;
+    }
+
+    // Only clear the key after a successful response.
+    // If the response is lost, retrying reuses the same key.
+    clearPendingSubmission();
+
+    lookupInput.value = data.order_id;
+    await pollStatus(data.order_id);
+  } catch {
+    showResult(
+      "The request may have been accepted, but the response was lost. " +
+      "Press Accept order again to safely retry."
+    );
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+lookupButton.addEventListener("click", async () => {
+  const orderId = lookupInput.value.trim();
+
+  if (!orderId) {
+    showResult("Enter an order ID first.");
+    return;
+  }
+
+  await pollStatus(orderId);
+});
   </script>
 </body>
 </html>
