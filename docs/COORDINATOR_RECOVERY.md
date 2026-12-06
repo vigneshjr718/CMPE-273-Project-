@@ -64,14 +64,14 @@ flowchart TD
     Next["7 · Persist successor with a new attempt/key before reserving"]
     End["Record UNFULFILLED or RECONCILIATION_REQUIRED, as appropriate"]
     Late --> Intent --> Cancel --> Proof
-    Proof -->|"Unknown, timeout or unproved pending"| Pending
-    Pending -->|"When due and budget remains"| Cancel
-    Pending -->|"Budget exhausted"| Review["Keep pending and require investigation"]
-    Proof -->|"Delivery already occurred"| Delivered
-    Proof -->|"Validated terminal cancellation and fence"| Fenced
+    Proof -->|"Uncertain"| Pending
+    Pending -->|"Retry due"| Cancel
+    Pending -->|"Budget spent"| Review["Keep pending and require investigation"]
+    Proof -->|"Delivered"| Delivered
+    Proof -->|"Fence confirmed"| Fenced
     Fenced --> Select
-    Select -->|"Eligible alternative"| Next
-    Select -->|"None, deadline expired, or quotes unavailable"| End
+    Select -->|"Eligible seller"| Next
+    Select -->|"No safe choice"| End
 ```
 
 A terminal fence means the original operation cannot later reserve or deliver,

@@ -65,15 +65,15 @@ flowchart TD
         Coordinator["B · Intake, workflow worker and outbox relay"]
         Sellers["C · Seller instances 1–5"]
         Tracker["D · Tracker and Status API"]
-        Proxy -->|"1 · Submit order · strip /api"| Order
-        Order -.->|"2 · Outbox publishes order.created"| Kafka
-        Kafka -.->|"3 · Consume order.created"| Coordinator
-        Coordinator -->|"4 · Quotes, reserve, lookup, delivery and cancel"| Sellers
-        Coordinator -.->|"5 · Outbox publishes workflow.events"| Kafka
-        Kafka -.->|"6 · Consume both topics and update status"| Tracker
-        Proxy -->|"7 · Poll /status/orders/id · strip /api"| Tracker
+        Proxy -->|"1 · Submit order"| Order
+        Order -.->|"2 · Publish order"| Kafka
+        Kafka -.->|"3 · Accept order"| Coordinator
+        Coordinator -->|"4 · Seller calls"| Sellers
+        Coordinator -.->|"5 · Publish updates"| Kafka
+        Kafka -.->|"6 · Project status"| Tracker
+        Proxy -->|"7 · Read status"| Tracker
     end
-    Browser -->|"Open UI, submit orders and poll status"| Proxy
+    Browser -->|"Use application"| Proxy
 ```
 
 1. The browser submits `POST /api/orders`; the proxy forwards to A's `/orders`.
