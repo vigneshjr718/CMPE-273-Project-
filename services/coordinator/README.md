@@ -23,7 +23,8 @@ documentation baseline. Check [TRACKER_INTEGRATION.md](TRACKER_INTEGRATION.md) a
 the root README before treating the full customer application as runnable.
 
 **Remaining:** joint deployed A/B/C/D customer-flow and failure/recovery checks,
-B benchmarks, and final report/demo evidence. Controlled demos and component tests
+deployed end-to-end performance, and final report/demo evidence. The local
+PostgreSQL intake benchmark is recorded in [B benchmark results](../../benchmarks/coordinator/RESULTS.md). Controlled demos and component tests
 are recorded separately in [VERIFICATION.md](VERIFICATION.md); they do not alone
 prove the deployed full stack.
 
@@ -95,6 +96,7 @@ The constraints file includes test-package pins but they are installed only by
 requirements-dev.txt. Do not commit .env, virtual environments or test DBs.
 
 ## Guides and verification
+- [Intake benchmark](../../benchmarks/coordinator/README.md): PostgreSQL acceptance throughput, latency and duplicate-race audits; excludes full fulfillment.
 - [TRACKER_INTEGRATION.md](TRACKER_INTEGRATION.md): B/D contracts, shared Compose integration and compatibility checks.
 - [INGESTION.md](INGESTION.md): transactional order acceptance and replay.
 - [RESERVATIONS.md](RESERVATIONS.md): persisted attempts and normal allocation.
