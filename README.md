@@ -1,93 +1,156 @@
 # PartStream / ApexParts
-### A System That Helps Body Shops Get Car Repair Parts Faster
 
-**CMPE 273 — Enterprise Distributed Systems (Fall 2026), Section 01**
+### A marketplace for fast car repair parts
+
+**CMPE 273 — Enterprise Distributed Systems · Fall 2026 · Section 01**
+
 **San José State University · Instructor: Rakesh Ranjan**
 
 **Team:** Soumya Atluri · Vignesh Jetty Ravi · Wendy Nguyen · Alicia Kim
 
----
+## Overview
 
-## Title
+A body shop submits a parts list with a needed-by deadline for each line. PartStream
+queries five simulated sellers concurrently, selects eligible sellers, and tracks
+reservations and delivery progress. Different order lines can use different sellers.
+The coordinator ranks eligible quotes by estimated delivery time, then seller ID;
+price is available from sellers but is not the implemented ranking criterion.
 
-**PartStream / ApexParts — A Marketplace for Fast Car Repair Parts**
+When a seller is late or an operation has an uncertain outcome, the coordinator
+persists the evidence and follows bounded recovery rules. A timeout does not prove
+that a reservation failed. Replacement requires confirmed cancellation and a durable
+fence that prevents the original operation from later reserving or delivering.
+If safe recovery or fulfillment is unavailable, the system exposes that outcome
+instead of promising success or retrying indefinitely.
 
----
+The customer benefit is one order and one progress view across multiple sellers,
+with fewer manual checks and safer handling of service interruptions.
 
-## Abstract
+## Integration status
 
-After a car accident, a body shop may need many different parts to repair a car. Sometimes, one missing or late part can delay the whole repair for days or even weeks.
+The architecture below describes the agreed integration target, not proof of a
+completed cloud deployment. This documentation was prepared against `main` at
+`6c58ac7`, with the Order Service in [PR #16](https://github.com/vigneshjr718/CMPE-273-Project-/pull/16)
+and shared integration in [PR #17](https://github.com/vigneshjr718/CMPE-273-Project-/pull/17)
+still awaiting merge. The team is wiring the frontend/proxy and preparing GCP
+verification. Coordinator bootstrap fix [PR #18](https://github.com/vigneshjr718/CMPE-273-Project-/pull/18)
+is merged. Recheck the PRs and deployment before following the full-app demo.
 
-ApexParts is a system that helps body shops get the parts they need on time. When a body shop sends a parts list, the system checks five different sellers at the same time to find available parts.
+A working public URL, full customer-flow results, and deployed failure/recovery
+results should be recorded after verification. Component test counts alone do not
+establish that the deployed application works end to end.
 
-If a seller cannot deliver a part on time, the system cancels that part from the order and tries another seller. It keeps doing this until it finds a seller that can deliver the part within two days. This process uses the **Saga pattern** to handle changes between different sellers.
+## Components and ownership
 
-The system also uses **Kafka** to send order and delivery information between services. Each part has a deadline based on when it is needed during the repair. This helps the system choose a seller that can deliver the part before the repair needs it.
+| Package | Owner | Responsibility |
+|---|---|---|
+| A · Order Service and customer UI | Vignesh | Accept orders durably, publish creation events through an outbox, and display status from the Tracker. |
+| B · Coordinator | Wendy | Consume orders, compare seller quotes, manage reservations, reconcile uncertain outcomes, poll delivery, and safely replace affected reservations. |
+| C · Five seller instances | Soumya | Provide quotes, protect inventory, handle idempotent reservations, and retain cancellation/fencing evidence. One codebase runs with five configurations and separate databases. |
+| D · Tracker, Status API and infrastructure | Alicia | Project Kafka events into customer status; integrate Compose, proxy routing, and cloud deployment. |
 
----
+## Numbered architecture
 
-## Business Value
+This is the logical application flow. Solid arrows show HTTP requests; dashed arrows
+show Kafka event publication/consumption. Responses return to the requesting caller.
+Storage and deployment boundaries are detailed in [Architecture](docs/ARCHITECTURE.md).
 
-- **Faster repairs:** Body shops can get the parts they need faster, so cars do not have to stay in the shop for weeks.
-- **More room in the shop:** Cars waiting for missing parts take up space. Getting parts on time helps body shops use their repair space better.
-- **More seller options:** Body shops can check parts from different sellers in one system instead of contacting each seller separately.
-- **Lower rental car costs:** Faster repairs can reduce the number of days insurance companies need to pay for rental cars.
-- **Better tracking:** Body shops can easily check the status of each part and see when it should arrive.
+```mermaid
+flowchart TD
+    Browser["Customer browser"]
+    subgraph Runtime["Application runtime · internal service network"]
+        Proxy["Public proxy · port 80"]
+        Order["A · Order Service and landing page"]
+        Kafka["Kafka · order.created and workflow.events"]
+        Coordinator["B · Intake, workflow worker and outbox relay"]
+        Sellers["C · Seller instances 1–5"]
+        Tracker["D · Tracker and Status API"]
+        Proxy -->|"1 · Submit order"| Order
+        Order -.->|"2 · Publish order"| Kafka
+        Kafka -.->|"3 · Accept order"| Coordinator
+        Coordinator -->|"4 · Seller calls"| Sellers
+        Coordinator -.->|"5 · Publish updates"| Kafka
+        Kafka -.->|"6 · Project status"| Tracker
+        Proxy -->|"7 · Read status"| Tracker
+    end
+    Browser -->|"Use application"| Proxy
+```
 
----
+1. The browser submits `POST /api/orders`; the proxy forwards to A's `/orders`.
+   A commits the order and its creation outbox event before returning acceptance.
+2. A's publisher sends the saved event to `order.created`, using `order_id` as the key.
+3. B atomically stores the workflow, inbox record, initial outbox event, and durable
+   job before committing the Kafka offset. Intake does not contact sellers.
+4. B's separate worker queries sellers concurrently and attempts reservations with
+   selected sellers. It persists attempt keys before writes, polls delivery, and
+   reconciles uncertainty. Sellers do not publish Kafka events in this version.
+5. Workflow changes and their outbox events commit together. B's relay publishes
+   saved events, retaining event IDs and per-order state versions on replay.
+6. D consumes both topics and builds a persistent status projection. Topics can
+   arrive in different orders; creation must not reset newer workflow progress.
+7. The UI polls `GET /api/status/orders/{order_id}` through the proxy to D's
+   `/status/orders/{order_id}`. Status is eventually consistent; the agreed UI
+   behavior treats `404 ORDER_NOT_YET_VISIBLE` as processing and stops polling
+   when `flags.terminal` is true.
 
-## Main Parts of the System
+For the coordinator's numbered lost-response and safe-replacement diagrams, see
+[Coordinator recovery](docs/COORDINATOR_RECOVERY.md).
 
-| Service | What It Does |
+## Reliability and persistent state
+
+- PostgreSQL stores authoritative orders, workflows, inventory, and tracker state
+  in separate service databases. Kafka retains events and consumer offsets.
+- Named Docker volumes preserve PostgreSQL and Kafka files across container
+  replacement. A volume is not a backup and does not guarantee host availability.
+- Transactional outboxes bridge database changes and Kafka publication. Delivery
+  is at least once; consumers must tolerate duplicates. This is not an end-to-end
+  exactly-once claim.
+- B commits intake offsets after its database transaction and recognizes duplicate
+  event IDs and duplicate order IDs with matching business data.
+- Unknown reservation outcomes reuse the saved operation key during reconciliation.
+  A new replacement attempt requires validated terminal fencing of its predecessor.
+- Work schedules and retry budgets survive worker restarts. Exhaustion remains
+  visible for investigation; failure does not imply automatic replacement is safe.
+
+## Scope and evidence
+
+Core scenarios are normal fulfillment, bounded seller failure handling, late-delivery
+replacement when safely fenced, duplicate-message handling, and recovery after a
+coordinator worker restart. Full application scenarios must be rehearsed against the
+integrated runtime, including the customer UI.
+
+| Evidence | Where to find it | What it establishes |
+|---|---|---|
+| Coordinator tests and controlled demos | [B verification](services/coordinator/VERIFICATION.md) | Recorded component checks; each entry states its database, broker, and seller limitations. |
+| Coordinator deployment and B/D checks | [Integration guide](services/coordinator/TRACKER_INTEGRATION.md) | Bootstrap, separate processes, and tracker compatibility instructions. |
+| Seller implementation and tests | [Seller guide](services/seller/README.md) | Seller API, configuration, persistence, and test instructions. |
+| Tracker implementation and tests | [Tracker guide](services/tracker/README.md) | Projection, Status API, and test instructions. |
+| Operational procedures | [Runbook](docs/runbook.md) | Runtime diagnosis and recovery procedures. |
+
+Still to record: complete deployed customer-flow and failure/recovery evidence,
+B's final benchmark results, and final report/demo handoff. Instana observability
+is an extra-credit enhancement. AI photo identification and repair scheduling are
+stretch goals, not implemented core features.
+
+## Technology
+
+| Area | Implementation |
 |---|---|
-| **Order Service** | Takes a parts list from the body shop. Each part has a "needed by" date. |
-| **Order Coordinator** | The heart of the project. Asks all sellers, splits the order between the fastest ones, and replaces any part that will be late. |
-| **Seller Services (5)** | Five fake sellers built from the same code with different settings. Each has its own database. We can make them slow or crash on purpose. |
-| **Delivery Tracker** | Listens to Kafka and records updates like "reserved," "late," "replaced," and "delivered." |
-| **Order Status API** | Shows each order and which seller is sending each part (viewed through FastAPI's built-in docs page). |
-
----
-
-## Proposed Architecture Diagram
-<img width="3304" height="2632" alt="mermaid-diagram" src="https://github.com/user-attachments/assets/84b51dd7-c5c7-4bbb-a37e-7acfa470e8c8" />
-
----
-
-## Project Scope
-
-**What we will build**
-
-- A body shop sends a parts list (we use sample lists instead of real crash photos).
-- The coordinator reserves parts from 5 sellers at the same time.
-- If a seller is late or fails, the coordinator cancels that part and orders it from another seller.
-- Every step is sent as a Kafka event, so the order is never lost even if a service restarts.
-- The same message processed twice does not create a double order.
-- Tests that turn off sellers or slow them down to show the system still works.
-
-**Extra goals (only if we have time)**
-
-- Use an AI model to find parts from crash photos
-- A full shop schedule that plans each repair step
-- Try Apache Iggy instead of Kafka
-- Monitoring charts with Prometheus and Grafana
-- A simple web dashboard
-
----
-
-## Proposed Technology
-
-| Area | Technology |
-|---|---|
-| **Services** | Python FastAPI |
-| **Talking between services** | REST APIs |
-| **Sending messages** | Apache Kafka |
-| **Database** | PostgreSQL (one server, a separate database for each service) |
-| **Testing** | Python test scripts (send many orders, stop or slow sellers) |
-| **Running everything** | Docker Compose |
-
----
+| Services | Python 3.12 and FastAPI |
+| Service calls | REST over HTTP on the internal network |
+| Events | Apache Kafka; `order.created` and `workflow.events` |
+| Database | PostgreSQL; separate databases and roles per service |
+| Runtime | Docker Compose; GCP deployment being verified |
+| Tests | pytest with controlled fixtures and explicit PostgreSQL/Kafka opt-ins |
 
 ## Running PartStream (Package D: runtime)
+
+> These infrastructure instructions do not by themselves start a complete customer
+> application on the documented baseline. Check the integration status above and
+> [the architecture deployment notes](docs/ARCHITECTURE.md#deployment-and-health)
+> before starting all applications. The final shared Compose/proxy changes are
+> maintained by D; do not combine standalone demo Compose files with the full stack.
+
 
 Requires Docker with Compose v2.24 or newer. Run every command from the repository root.
 Locally, always pass both compose files. `infra/docker-compose.dev.yml` publishes Postgres,
