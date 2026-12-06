@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-ORDER_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# Same identifier rule as B (contracts/events/*.schema.json): ^[A-Za-z0-9_.:-]+$, max 128.
+ORDER_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 
 class InvalidEvent(ValueError):

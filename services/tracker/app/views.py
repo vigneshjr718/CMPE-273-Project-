@@ -6,12 +6,17 @@ from app.events import as_utc
 from app.models import LineStatus, OrderStatus, StatusHistory
 from app.schemas import Attempt, Flags, LineView, OrderView, SelectedSeller
 
+# Semantics follow B's contracts/status-values.md.
 TERMINAL_LINE_STATES = {"DELIVERED", "UNFULFILLED"}
-# Outcome is not proven; the UI must say "checking", never "failed". TODO(B): confirm.
+# Outcome is not proven; the UI must say "checking", never "failed".
 UNCERTAIN_LINE_STATES = {"UNKNOWN", "RECONCILING", "CANCELLATION_PENDING", "RECONCILIATION_REQUIRED"}
+# Known late / unconfirmed-overdue reservations need attention. DELIVERED_AFTER_DEADLINE does
+# not: it records lateness of a delivery that did happen.
 RECONCILIATION_REASONS = {"DELIVERY_AFTER_DEADLINE", "DELIVERY_DEADLINE_PASSED_UNCONFIRMED"}
 # No seller is currently committed to the line in these states.
 NO_SELLER_STATES = {"ACCEPTED", "PENDING", "QUOTING", "REPLACING", "UNFULFILLED"}
+# A successor in one of these states is a confirmed replacement.
+CONFIRMED_OUTCOMES = {"RESERVED", "DELIVERED"}
 
 
 def _attempts(history: list[StatusHistory]) -> list[Attempt]:
@@ -19,12 +24,26 @@ def _attempts(history: list[StatusHistory]) -> list[Attempt]:
     for row in history:  # ordered by state_version
         item = attempts.setdefault(row.attempt_id, {
             "attempt_id": row.attempt_id, "seller_id": None, "outcome": "IN_PROGRESS",
-            "reason": None, "started_at": as_utc(row.occurred_at), "updated_at": None})
+            "reason": None, "started_at": as_utc(row.occurred_at), "updated_at": None,
+            "replaces_attempt_id": None})
         item["seller_id"] = item["seller_id"] or row.seller_id
         item["updated_at"] = as_utc(row.occurred_at)
+        # B names the predecessor on the successor's line.reserving event.
+        replaces = (row.payload or {}).get("replaces_attempt_id")
+        if isinstance(replaces, str) and replaces and not item["replaces_attempt_id"]:
+            item["replaces_attempt_id"] = replaces
         if row.attempt_outcome:
             item["outcome"], item["reason"] = row.attempt_outcome, row.reason
     return [Attempt(**item) for item in attempts.values()]
+
+
+def _replaced(attempts: list[Attempt]) -> bool:
+    """True only if a CANCELLED attempt has a successor (replaces_attempt_id) that reached a
+    confirmed reservation. Cancellation alone, or a successor still RESERVING, is not a
+    replacement (B's TRACKER_INTEGRATION.md finding)."""
+    cancelled = {a.attempt_id for a in attempts if a.outcome == "CANCELLED"}
+    return any(a.replaces_attempt_id in cancelled and a.outcome in CONFIRMED_OUTCOMES
+               for a in attempts)
 
 
 def _line_view(line: LineStatus, history: list[StatusHistory]) -> LineView:
@@ -45,7 +64,7 @@ def _line_view(line: LineStatus, history: list[StatusHistory]) -> LineView:
             pending=not terminal,
             reconciliation_required=(line.status in UNCERTAIN_LINE_STATES
                                      or line.reason in RECONCILIATION_REASONS),
-            replaced=any(a.outcome == "CANCELLED" for a in attempts),
+            replaced=_replaced(attempts),
             terminal=terminal),
         selected_seller=selected, attempt_count=line.attempt_count, attempts=attempts,
         last_updated=as_utc(line.last_updated))

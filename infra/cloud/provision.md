@@ -24,7 +24,7 @@ written as `<STATIC_IP>`. Look it up with
 | Mount point | `/mnt/data` (ext4) |
 | Docker data-root | `/mnt/data/docker` |
 | Repo checkout on VM | `~/CMPE-273-Project-` (note the trailing hyphen), from `https://github.com/vigneshjr718/CMPE-273-Project-.git` |
-| Deployed branch | `feature/package-d-tracker` |
+| Deployed branch | `main` |
 | Postgres superuser | `postgres` (password in `~/partstream-secrets.txt`) |
 | Secrets | `~/partstream-secrets.txt` on the VM (mode 600), never in git |
 | Monitoring | Google Cloud Ops Agent (logs + metrics) |
@@ -138,7 +138,7 @@ chmod 600 ~/partstream-secrets.txt
 ```bash
 git clone https://github.com/vigneshjr718/CMPE-273-Project-.git ~/CMPE-273-Project-
 cd ~/CMPE-273-Project-            # trailing hyphen is part of the name
-git checkout feature/package-d-tracker
+git checkout main
 cp infra/.env.example infra/.env && chmod 600 infra/.env
 # Replace every local_only / postgres_local_only value with the matching line from
 # ~/partstream-secrets.txt (POSTGRES_PASSWORD and one <NAME>_DB_PASSWORD per service role).
@@ -148,14 +148,17 @@ lines to edit. `deploy.sh` refuses to start if a password needed by `infra/db-in
 missing.
 Start **without** `infra/docker-compose.dev.yml`. That file publishes Postgres/Kafka/API ports
 and is for laptops only. `deploy.sh` deploys the branch that is checked out
-(`feature/package-d-tracker` today). With no arguments it starts every app service that has
-code and a Dockerfile, and prints which placeholders it skipped (today it deploys coordinator and
-tracker). Add service names to deploy only those:
+(`main`). With no arguments it starts every long-running app service that can run: proxy,
+order, coordinator, coordinator-intake, coordinator-relay, coordinator-worker, seller-1..5 and
+tracker. Add service names to deploy only those:
 ```bash
 infra/cloud/deploy.sh --list    # preview
 infra/cloud/deploy.sh
+infra/cloud/deploy.sh tracker   # only this service (plus dependencies)
 ```
-To confirm that only the frontend publishes a host port, run
+The coordinator's order intake needs a one-time consumer-group initialization; see the runbook,
+"Coordinator first start".
+To confirm that only the proxy publishes a host port, run
 `docker compose -f infra/docker-compose.yml --profile apps config | grep -A3 ports:`.
 Postgres and Kafka are reached only on the internal `partstream` network.
 

@@ -1,16 +1,18 @@
-"""MOCK EVENT FIXTURES. NOT AN APPROVED CONTRACT.
+"""Synthetic event builders for tracker tests.
 
-Neither contracts/events/order.created.json (owner A) nor contracts/events/workflow.*.json
-(owner B) exist yet. These builders copy the shapes producers currently use:
-  * order.created: B's draft example services/coordinator/examples/order-created.json
-    (order_id only inside payload, no state_version).
-  * workflow events: B's outbox envelope and payloads in services/coordinator/app/saga/*.py
-    on branch pr/coordinator-durable-scheduling-and-restart-recovery (not yet on main).
-Replace these with the contract examples when A and B publish them.
+Every event they produce must validate against the published schemas
+(tests/test_contract_fixtures.py enforces it):
+  * order.created: contracts/events/order.created.schema.json (B's current intake shape:
+    order_id only inside payload, no top-level order_id or state_version).
+  * workflow events: contracts/events/workflow.events.schema.json and the event catalog in
+    contracts/status-values.md.
+Readable attempt labels ("att-old") are mapped to deterministic UUIDs, as B uses UUIDs.
+The only deliberate exception is order_created(top_level_order_id=True), which tests the
+tracker's tolerance of A's proposed envelope.
 """
 import json
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 ORDER_TOPIC = "order.created"
 WORKFLOW_TOPIC = "workflow.events"
@@ -22,6 +24,11 @@ DEFAULT_LINES = [
     {"line_id": "line-2", "part_id": "HDL-LH-2019CIV", "quantity": 2,
      "needed_by": "2026-11-26T17:00:00Z"},
 ]
+
+
+def attempt_uuid(label: str | None) -> str | None:
+    """Stable UUID for a readable test label (B's attempt IDs are UUIDs)."""
+    return None if label is None else str(uuid5(NAMESPACE_URL, f"partstream-test-attempt/{label}"))
 
 
 def encode(envelope: dict) -> bytes:
@@ -69,7 +76,7 @@ class Workflow:
         part = next(item for item in self.lines if item["line_id"] == line_id)
         payload = {"line_id": line_id, "part_id": part["part_id"], "quantity": part["quantity"],
                    "line_status": line_status, "status": status, "reason": reason,
-                   "attempt_id": attempt_id}
+                   "attempt_id": attempt_uuid(attempt_id)}
         if seller_id:
             payload.update(seller_id=seller_id, operation_key=f"reserve-{uuid4().hex}",
                            reservation_id=None)
@@ -81,8 +88,8 @@ class Workflow:
         return self.emit("line.reserving", {
             "line_id": line_id, "part_id": part["part_id"], "quantity": part["quantity"],
             "line_status": "RESERVING",
-            "status": "PROCESSING", "attempt_id": attempt_id, "seller_id": seller_id,
-            "operation_key": f"reserve-{uuid4().hex}", "replaces_attempt_id": replaces})
+            "status": "PROCESSING", "attempt_id": attempt_uuid(attempt_id), "seller_id": seller_id,
+            "operation_key": f"reserve-{uuid4().hex}", "replaces_attempt_id": attempt_uuid(replaces)})
 
 
 # ---------------------------------------------------------------- scenarios
@@ -131,12 +138,13 @@ def replaced(order_id="ord-replaced"):
                 seller_id="seller-3", estimated_delivery_at="2026-11-25T10:00:00+00:00"),
         wf.line("line.delivery_delayed", "line-1", "RESERVED", "RECONCILIATION_REQUIRED",
                 attempt_id="att-old", seller_id="seller-3", reason="DELIVERY_AFTER_DEADLINE",
-                delivery_status="DELAYED", estimated_delivery_at="2026-11-27T10:00:00+00:00"),
+                delivery_status="IN_TRANSIT", estimated_delivery_at="2026-11-27T10:00:00+00:00"),
         wf.line("line.cancelling", "line-1", "CANCELLATION_PENDING", "RECONCILIATION_REQUIRED",
                 attempt_id="att-old", seller_id="seller-3", reason="DELIVERY_AFTER_DEADLINE"),
         wf.line("line.cancelled", "line-1", "REPLACING", "PROCESSING", attempt_id="att-old",
                 seller_id="seller-3", reason="DELIVERY_AFTER_DEADLINE"),
-        wf.line("line.replacement_started", "line-1", "REPLACING", "PROCESSING",
+        # B: replacement_started puts the line in QUOTING and still names the old attempt.
+        wf.line("line.replacement_started", "line-1", "QUOTING", "PROCESSING",
                 attempt_id="att-old", reason="DELIVERY_AFTER_DEADLINE"),
         wf.line("line.quoting", "line-1", "QUOTING", "PROCESSING", attempt_id="att-old"),
         wf.reserving("line-1", "att-new", "seller-1", replaces="att-old"),

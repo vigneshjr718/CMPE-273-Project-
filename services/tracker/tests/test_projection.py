@@ -174,3 +174,70 @@ async def test_replacement_history(sessions, projector):
     assert line.attempts[0].reason == "DELIVERY_AFTER_DEADLINE"
     assert line.selected_seller.seller_id == "seller-1"
     assert line.flags.replaced and not line.flags.reconciliation_required
+
+
+# ---------------------------------------------------------------- replaced flag (regression)
+def _cancelled_original(order_id):
+    """Reserve with seller-3, then a confirmed cancellation; B's events up to REPLACING/QUOTING."""
+    one_line = [ev.DEFAULT_LINES[0]]
+    wf = ev.Workflow(order_id, lines=one_line)
+    events = [
+        ev.order_created(order_id, one_line), wf.accepted(), wf.started(),
+        wf.line("line.quoting", "line-1", "QUOTING", "PROCESSING"),
+        wf.reserving("line-1", "att-old", "seller-3"),
+        wf.line("line.reserved", "line-1", "RESERVED", "RESERVED", attempt_id="att-old",
+                seller_id="seller-3"),
+        wf.line("line.cancelling", "line-1", "CANCELLATION_PENDING", "RECONCILIATION_REQUIRED",
+                attempt_id="att-old", seller_id="seller-3", reason="DELIVERY_AFTER_DEADLINE"),
+        wf.line("line.cancelled", "line-1", "REPLACING", "PROCESSING", attempt_id="att-old",
+                seller_id="seller-3", reason="TERMINAL_CANCELLATION_CONFIRMED"),
+        wf.line("line.replacement_started", "line-1", "QUOTING", "PROCESSING",
+                attempt_id="att-old"),
+    ]
+    return events, wf
+
+
+async def test_cancellation_without_successor_is_not_replaced(sessions, projector):
+    """B's finding: cancelled attempt, no seller left -> UNFULFILLED. Previously the tracker
+    reported replaced=true because any CANCELLED attempt counted."""
+    events, wf = _cancelled_original("ord-no-successor")
+    events.append(wf.line("line.unfulfilled", "line-1", "UNFULFILLED", "UNFULFILLED",
+                          attempt_id="att-old", reason="NO_ELIGIBLE_SELLER"))
+    await apply_all(projector, events)
+    order = await view(sessions, "ord-no-successor")
+    line = order.lines[0]
+    assert order.status == "UNFULFILLED" and line.status == "UNFULFILLED"
+    assert [a.outcome for a in line.attempts] == ["CANCELLED"]   # history kept, not relabelled
+    assert line.flags.replaced is False and order.flags.replaced is False
+    assert line.flags.terminal is True and line.selected_seller is None
+
+
+async def test_replaced_only_once_successor_reservation_is_confirmed(sessions, projector):
+    events, wf = _cancelled_original("ord-successor")
+    await apply_all(projector, events)
+    assert (await view(sessions, "ord-successor")).flags.replaced is False   # REPLACING/QUOTING
+
+    successor = wf.reserving("line-1", "att-new", "seller-1", replaces="att-old")
+    await projector.handle(*successor[:1], 0, 100, successor[1])
+    line = (await view(sessions, "ord-successor")).lines[0]
+    assert line.attempts[1].outcome == "IN_PROGRESS"
+    assert line.attempts[1].replaces_attempt_id == line.attempts[0].attempt_id
+    assert line.flags.replaced is False                                     # still RESERVING
+
+    reserved = wf.line("line.reserved", "line-1", "RESERVED", "RESERVED", attempt_id="att-new",
+                       seller_id="seller-1")
+    await projector.handle(*reserved[:1], 0, 101, reserved[1])
+    order = await view(sessions, "ord-successor")
+    assert order.lines[0].flags.replaced is True and order.flags.replaced is True
+
+
+async def test_rejected_successor_does_not_count_as_replacement(sessions, projector):
+    events, wf = _cancelled_original("ord-rejected-successor")
+    events += [
+        wf.reserving("line-1", "att-new", "seller-1", replaces="att-old"),
+        wf.line("line.reservation_rejected", "line-1", "QUOTING", "PROCESSING",
+                attempt_id="att-new", seller_id="seller-1",
+                reason="EXPLICIT_RESERVATION_REJECTION"),
+    ]
+    await apply_all(projector, events)
+    assert (await view(sessions, "ord-rejected-successor")).flags.replaced is False

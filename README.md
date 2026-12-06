@@ -178,9 +178,13 @@ docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml run -
 ```bash
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile apps up -d --build
 ```
-Apps wait until Postgres is healthy and `db-init` and `kafka-init` have finished. A service whose
-`services/<name>/` folder is still a placeholder fails to build. To start only some, name
-them: `... --profile apps up -d --build tracker coordinator`.
+Apps wait until Postgres is healthy and `db-init` and `kafka-init` have finished. `order-migrate`
+and `coordinator-migrate` apply A's and B's Alembic migrations before their services start.
+Open the app at <http://localhost/>: the Caddy `proxy` routes `/api/orders*` to the order
+service, `/api/status/*` to the tracker (both with `/api` stripped) and everything else to the
+order service's page. Routes: [infra/proxy/Caddyfile](infra/proxy/Caddyfile).
+A new coordinator consumer group needs a one-time initialization; see
+[docs/runbook.md](docs/runbook.md), "Coordinator first start".
 
 **4. Stop everything (data is kept)**
 ```bash
@@ -202,7 +206,7 @@ python -m pytest -q
 ```
 
 **7. Cloud VM: leave out the dev file** so that no Postgres/Kafka/API ports are exposed.
-Only the frontend/proxy (port 80) is published.
+Only the proxy (port 80) is published.
 ```bash
 docker compose -f infra/docker-compose.yml --profile apps up -d --build
 ```

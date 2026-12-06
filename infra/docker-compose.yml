@@ -1,16 +1,12 @@
 # PartStream runtime. Owner: D. Each service block is supplied by its owner.
 # Commands: see "Running PartStream (Package D)" in the root README.md.
 #
-#   Without --profile apps: only postgres, kafka, kafka-init
+#   Without --profile apps: only postgres, kafka and the one-shot db-init / kafka-init
 #   With    --profile apps: also every application service
 #
-# This base file is the cloud-safe layout: ONLY the frontend/proxy publishes a
+# This base file is the cloud-safe layout: ONLY the proxy (Caddy) publishes a
 # host port. For local development, add -f infra/docker-compose.dev.yml, which
 # publishes 127.0.0.1-only ports for postgres, kafka and each API.
-#
-# PLACEHOLDER blocks are marked "PLACEHOLDER — owner: X". To claim yours, send D a
-# PR (or a compose fragment) that replaces the whole block. Keep the service name,
-# port, network and the depends_on conditions unless agreed otherwise.
 #
 # Secrets/config come from infra/.env (copy infra/.env.example; never commit .env).
 
@@ -31,6 +27,34 @@ x-app-depends: &app-depends
     condition: service_completed_successfully
   kafka-init:
     condition: service_completed_successfully
+
+# Owner: B. Shared settings of the five coordinator processes (one image), folded in from
+# services/coordinator/compose.integration.yaml. The long-running processes wait for the
+# one-shot coordinator-migrate (which itself waits for db-init) and for kafka-init.
+x-coordinator-runtime: &coordinator-runtime
+  profiles: [apps]
+  build:
+    context: ../services/coordinator
+  restart: unless-stopped
+  env_file:
+    - path: ../services/coordinator/.env
+      required: false
+  environment: &coordinator-environment
+    # Built from the same password db-init uses, so the two cannot drift (hex: URL-safe).
+    COORDINATOR_DATABASE_URL: postgresql+asyncpg://coordinator:${COORDINATOR_DB_PASSWORD:?set COORDINATOR_DB_PASSWORD in infra/.env}@postgres:5432/coordinator_db
+    COORDINATOR_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    COORDINATOR_INCOMING_TOPIC: order.created
+    COORDINATOR_WORKFLOW_TOPIC: workflow.events
+    COORDINATOR_CONSUMER_GROUP: coordinator-v1
+    COORDINATOR_SELLER_URLS: '{"seller-1":"http://seller-1:8101","seller-2":"http://seller-2:8102","seller-3":"http://seller-3:8103","seller-4":"http://seller-4:8104","seller-5":"http://seller-5:8105"}'
+  depends_on:
+    coordinator-migrate:
+      condition: service_completed_successfully
+    kafka-init:
+      condition: service_completed_successfully
+  networks: [partstream]
+  logging: *default-logging
+  stop_grace_period: 45s
 
 services:
   # ---------------------------------------------------------------- infrastructure (D)
@@ -142,52 +166,91 @@ services:
   # All app services are in the "apps" profile, so starting infra alone works before
   # every owner has a Dockerfile. Add `--profile apps` to start them.
 
-  # PLACEHOLDER — owner: A (order service, port 8001, order_db)
+  # ---- Owner: A. Order service (port 8001, order_db), from services/order/compose.fragment.yaml.
+  # One-shot: A's Alembic migrations, only order_db, after D's db-init.
+  order-migrate:
+    profiles: [apps]
+    build: &order-build
+      context: ../services/order
+    restart: "no"
+    command: [python, -m, alembic, upgrade, head]
+    environment: &order-environment
+      # Built from the same password db-init uses, so the two cannot drift (hex: URL-safe).
+      ORDER_DATABASE_URL: postgresql+asyncpg://order_svc:${ORDER_DB_PASSWORD:?set ORDER_DB_PASSWORD in infra/.env}@postgres:5432/order_db
+      ORDER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ORDER_CREATED_TOPIC: order.created
+      ORDER_KAFKA_ENABLED: "true"
+      ORDER_STATUS_BASE_URL: http://tracker:8004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    networks: [partstream]
+    logging: *default-logging
+
+  # HTTP API + web page + outbox relay to order.created. Reached from outside only via proxy.
   order:
     profiles: [apps]
-    build:
-      context: ../services/order
+    build: *order-build
     restart: unless-stopped
     env_file:
       - path: ../services/order/.env
         required: false
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092   # A: rename to your prefixed variable
+    environment: *order-environment
     expose:
       - "8001"
-    depends_on: *app-depends
-    networks: [partstream]
-    logging: *default-logging
-
-  # Owner: B. Merged from services/coordinator/compose.fragment.yaml (main @ a7b9c13).
-  # D changes vs the fragment: no host port here (dev override adds it), Kafka and
-  # topic settings point at shared infra, and seller URLs use the Section 0 ports.
-  # B: intake/worker/relay processes (from your later branches) get added when merged to main.
-  coordinator:
-    profiles: [apps]
-    build:
-      context: ../services/coordinator
-    restart: unless-stopped
-    env_file:
-      - path: ../services/coordinator/.env
-        required: false
-    environment:
-      # Built from the same password db-init uses, so the two cannot drift (hex: URL-safe).
-      COORDINATOR_DATABASE_URL: postgresql+asyncpg://coordinator:${COORDINATOR_DB_PASSWORD:?set COORDINATOR_DB_PASSWORD in infra/.env}@postgres:5432/coordinator_db
-      COORDINATOR_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      COORDINATOR_INCOMING_TOPIC: order.created
-      COORDINATOR_WORKFLOW_TOPIC: workflow.events
-      COORDINATOR_SELLER_URLS: '{"seller-1":"http://seller-1:8101","seller-2":"http://seller-2:8102","seller-3":"http://seller-3:8103","seller-4":"http://seller-4:8104","seller-5":"http://seller-5:8105"}'
-    expose:
-      - "8002"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=2)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
       interval: 15s
       timeout: 3s
       retries: 3
-    depends_on: *app-depends
+    depends_on:
+      order-migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
     networks: [partstream]
     logging: *default-logging
+
+  # ---- Owner: B. Coordinator: one image, five processes (see x-coordinator-runtime). ----
+  # One-shot: B's Alembic migrations, only coordinator_db, after D's db-init.
+  coordinator-migrate:
+    <<: *coordinator-runtime
+    restart: "no"
+    command: [python, -m, alembic, upgrade, head]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+
+  # HTTP: /health, /ready (checks B's schema revision), /docs. Port 8002, internal only.
+  coordinator:
+    <<: *coordinator-runtime
+    expose:
+      - "8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # order.created -> durable acceptance + job. A NEW consumer group must be initialized once,
+  # deliberately (B's rule): see docs/runbook.md "Coordinator first start".
+  coordinator-intake:
+    <<: *coordinator-runtime
+    command: [python, -m, app.tools.consume_orders, --watch]
+
+  # Saved Saga jobs -> seller HTTP calls. On by default (profile "apps").
+  coordinator-worker:
+    <<: *coordinator-runtime
+    command: [python, -m, app.tools.run_workflows, --watch]
+
+  # B outbox -> workflow.events (what the tracker consumes).
+  coordinator-relay:
+    <<: *coordinator-runtime
+    command: [python, -m, app.tools.publish_outbox, --watch]
 
   # Owner: D (tracker + status API, port 8004, tracker_db). One process: migrations on
   # start, then API + Kafka consumer. Status API: GET /status/orders/{order_id}.
@@ -218,9 +281,9 @@ services:
     networks: [partstream]
     logging: *default-logging
 
-  # PLACEHOLDER — owner: C (one seller image, five instances, ports 8101-8105).
-  # C: confirm how the image receives its listen port / seller ID / DB URL and
-  # replace the env below. Config files planned at services/seller/config/seller-N.env.
+  # ---- Owner: C. Sellers: one image, five instances (ports 8101-8105, seller1_db..seller5_db),
+  # from services/seller/compose.sellers.yml. Migrations + seed run at app startup.
+  # /admin/* fault injection is enabled only when SELLER_ADMIN_TOKEN is set in infra/.env.
   seller-1:
     profiles: [apps]
     build: &seller-build
@@ -228,11 +291,17 @@ services:
     restart: unless-stopped
     env_file:
       - path: ../services/seller/config/seller-1.env
-        required: false
+        required: true
     environment:
-      SELLER_ID: seller-1
-      PORT: "8101"
+      DB_PASSWORD: ${SELLER1_DB_PASSWORD:?set SELLER1_DB_PASSWORD in infra/.env}
+      ADMIN_TOKEN: ${SELLER_ADMIN_TOKEN:-}
     expose: ["8101"]
+    healthcheck: &seller-health
+      test: ["CMD", "python", "-c", "import os,urllib.request; urllib.request.urlopen(f'http://localhost:{os.environ[\"PORT\"]}/health', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
     depends_on: *app-depends
     networks: [partstream]
     logging: *default-logging
@@ -243,11 +312,12 @@ services:
     restart: unless-stopped
     env_file:
       - path: ../services/seller/config/seller-2.env
-        required: false
+        required: true
     environment:
-      SELLER_ID: seller-2
-      PORT: "8102"
+      DB_PASSWORD: ${SELLER2_DB_PASSWORD:?set SELLER2_DB_PASSWORD in infra/.env}
+      ADMIN_TOKEN: ${SELLER_ADMIN_TOKEN:-}
     expose: ["8102"]
+    healthcheck: *seller-health
     depends_on: *app-depends
     networks: [partstream]
     logging: *default-logging
@@ -258,11 +328,12 @@ services:
     restart: unless-stopped
     env_file:
       - path: ../services/seller/config/seller-3.env
-        required: false
+        required: true
     environment:
-      SELLER_ID: seller-3
-      PORT: "8103"
+      DB_PASSWORD: ${SELLER3_DB_PASSWORD:?set SELLER3_DB_PASSWORD in infra/.env}
+      ADMIN_TOKEN: ${SELLER_ADMIN_TOKEN:-}
     expose: ["8103"]
+    healthcheck: *seller-health
     depends_on: *app-depends
     networks: [partstream]
     logging: *default-logging
@@ -273,11 +344,12 @@ services:
     restart: unless-stopped
     env_file:
       - path: ../services/seller/config/seller-4.env
-        required: false
+        required: true
     environment:
-      SELLER_ID: seller-4
-      PORT: "8104"
+      DB_PASSWORD: ${SELLER4_DB_PASSWORD:?set SELLER4_DB_PASSWORD in infra/.env}
+      ADMIN_TOKEN: ${SELLER_ADMIN_TOKEN:-}
     expose: ["8104"]
+    healthcheck: *seller-health
     depends_on: *app-depends
     networks: [partstream]
     logging: *default-logging
@@ -288,31 +360,38 @@ services:
     restart: unless-stopped
     env_file:
       - path: ../services/seller/config/seller-5.env
-        required: false
+        required: true
     environment:
-      SELLER_ID: seller-5
-      PORT: "8105"
+      DB_PASSWORD: ${SELLER5_DB_PASSWORD:?set SELLER5_DB_PASSWORD in infra/.env}
+      ADMIN_TOKEN: ${SELLER_ADMIN_TOKEN:-}
     expose: ["8105"]
+    healthcheck: *seller-health
     depends_on: *app-depends
     networks: [partstream]
     logging: *default-logging
 
-  # PLACEHOLDER — owner: A (frontend + public proxy). The ONLY publicly exposed service.
-  # A: if you split this into a Caddy "proxy" + static "frontend", only the proxy keeps
-  # the published port (routes: / -> frontend, /api/orders -> order:8001,
-  # /api/status -> tracker:8004).
-  frontend:
+  # Public proxy (Caddy): the ONLY service that publishes a host port. Routes are in
+  # infra/proxy/Caddyfile: /api/status/* -> tracker, /api/orders* and / -> order.
+  # Sellers' /admin/* fault injection has no route, so it is never reachable from outside.
+  proxy:
     profiles: [apps]
-    build:
-      context: ../services/frontend
+    image: caddy:2.10.2-alpine
     restart: unless-stopped
     ports:
       - "${PUBLIC_HTTP_PORT:-80}:80"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
     depends_on:
       order:
-        condition: service_started
+        condition: service_healthy
       tracker:
-        condition: service_started
+        condition: service_healthy
     networks: [partstream]
     logging: *default-logging
 
@@ -323,3 +402,4 @@ networks:
 volumes:
   postgres-data:
   kafka-data:
+  caddy-data:
