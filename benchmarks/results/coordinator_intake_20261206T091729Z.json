@@ -1,0 +1,668 @@
+{
+  "schema_version": 1,
+  "run_id": "bench-intake-ca340093d2284d6ab351fd616a0d30ce-",
+  "started_at": "2026-12-06T09:17:29.902302+00:00",
+  "scope": "direct_postgresql_accept_order_not_http_kafka_or_fulfillment",
+  "orders_per_dataset": 1000,
+  "concurrency_levels": [
+    1,
+    10
+  ],
+  "repeats": 3,
+  "warmup_orders": 10,
+  "hardware_notes": "Apple M4 Pro; Mac RAM 24 GiB; Docker 12 CPUs and 7.75 GiB RAM; local PostgreSQL container; storage type not recorded",
+  "client_python": "3.12.14",
+  "client_platform": "macOS-26.6.2-arm64-arm-64bit",
+  "client_machine": "arm64",
+  "client_logical_cpus": 12,
+  "trials": [
+    {
+      "passed": true,
+      "orders_per_dataset": 1000,
+      "concurrency": 1,
+      "workloads": {
+        "unique_acceptance": {
+          "requests": 1000,
+          "concurrency": 1,
+          "elapsed_seconds": 7.376450416981243,
+          "successful_ops_per_second": 135.56655890994824,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 7.375126545550302,
+            "median": 7.42545846151188,
+            "p95": 9.807458030991256,
+            "p99": 11.025042040273547,
+            "max": 12.123042019084096
+          }
+        },
+        "same_event_replay": {
+          "requests": 1000,
+          "concurrency": 1,
+          "elapsed_seconds": 4.756414375035092,
+          "successful_ops_per_second": 210.2424055500047,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 4.755002481513657,
+            "median": 4.668978974223137,
+            "p95": 5.925875040702522,
+            "p99": 6.60016608890146,
+            "max": 7.743666996248066
+          }
+        },
+        "concurrent_duplicate_race": {
+          "requests": 3000,
+          "concurrency": 1,
+          "elapsed_seconds": 19.14524891693145,
+          "successful_ops_per_second": 156.69683967111524,
+          "successful": 3000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000,
+            "duplicate_order": 1000,
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 3000,
+            "mean": 6.380352760238263,
+            "median": 5.9547710116021335,
+            "p95": 9.622458019293845,
+            "p99": 11.033667018637061,
+            "max": 18.737000063993037
+          }
+        }
+      },
+      "changed_payload_rejected": {
+        "same_event": true,
+        "new_event": true
+      },
+      "audit": {
+        "passed": true,
+        "checks": {
+          "workflow_identities": true,
+          "workflow_state_and_payload": true,
+          "inbox_identities": true,
+          "one_initial_event_per_order": true,
+          "outbox_content": true,
+          "one_unstarted_job_per_order": true,
+          "no_seller_work": true
+        },
+        "row_counts": {
+          "workflow_jobs": 2000,
+          "cancellation_checks": 0,
+          "delivery_checks": 0,
+          "outbox": 2000,
+          "processed_events": 3000,
+          "line_attempts": 0,
+          "workflow_lines": 0,
+          "workflows": 2000
+        }
+      },
+      "repeat": 1
+    },
+    {
+      "passed": true,
+      "orders_per_dataset": 1000,
+      "concurrency": 10,
+      "workloads": {
+        "unique_acceptance": {
+          "requests": 1000,
+          "concurrency": 10,
+          "elapsed_seconds": 1.2177710839314386,
+          "successful_ops_per_second": 821.1723970088132,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 12.124183080159128,
+            "median": 11.687208025250584,
+            "p95": 13.384125079028308,
+            "p99": 18.853915971703827,
+            "max": 46.92258394788951
+          }
+        },
+        "same_event_replay": {
+          "requests": 1000,
+          "concurrency": 10,
+          "elapsed_seconds": 0.76759058306925,
+          "successful_ops_per_second": 1302.77783763507,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 7.6369488020427525,
+            "median": 7.09097896469757,
+            "p95": 10.074333054944873,
+            "p99": 17.539332970045507,
+            "max": 20.500166923739016
+          }
+        },
+        "concurrent_duplicate_race": {
+          "requests": 3000,
+          "concurrency": 10,
+          "elapsed_seconds": 5.3691323339007795,
+          "successful_ops_per_second": 558.7494986960847,
+          "successful": 3000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000,
+            "duplicate_order": 1000,
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 3000,
+            "mean": 17.8685346947362,
+            "median": 17.54729147069156,
+            "p95": 28.533041942864656,
+            "p99": 40.592042030766606,
+            "max": 49.104625009931624
+          }
+        }
+      },
+      "changed_payload_rejected": {
+        "same_event": true,
+        "new_event": true
+      },
+      "audit": {
+        "passed": true,
+        "checks": {
+          "workflow_identities": true,
+          "workflow_state_and_payload": true,
+          "inbox_identities": true,
+          "one_initial_event_per_order": true,
+          "outbox_content": true,
+          "one_unstarted_job_per_order": true,
+          "no_seller_work": true
+        },
+        "row_counts": {
+          "workflow_jobs": 2000,
+          "cancellation_checks": 0,
+          "delivery_checks": 0,
+          "outbox": 2000,
+          "processed_events": 3000,
+          "line_attempts": 0,
+          "workflow_lines": 0,
+          "workflows": 2000
+        }
+      },
+      "repeat": 1
+    },
+    {
+      "passed": true,
+      "orders_per_dataset": 1000,
+      "concurrency": 1,
+      "workloads": {
+        "unique_acceptance": {
+          "requests": 1000,
+          "concurrency": 1,
+          "elapsed_seconds": 7.115824416978285,
+          "successful_ops_per_second": 140.53185427313386,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 7.114376491867006,
+            "median": 7.169666467234492,
+            "p95": 9.081875090487301,
+            "p99": 10.116916033439338,
+            "max": 12.805791920982301
+          }
+        },
+        "same_event_replay": {
+          "requests": 1000,
+          "concurrency": 1,
+          "elapsed_seconds": 4.76171416696161,
+          "successful_ops_per_second": 210.00840557342553,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 4.759981777286157,
+            "median": 4.644313012249768,
+            "p95": 6.034792051650584,
+            "p99": 7.009166060015559,
+            "max": 18.73512496240437
+          }
+        },
+        "concurrent_duplicate_race": {
+          "requests": 3000,
+          "concurrency": 1,
+          "elapsed_seconds": 18.244258084101602,
+          "successful_ops_per_second": 164.43529718614636,
+          "successful": 3000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000,
+            "duplicate_event": 1000,
+            "duplicate_order": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 3000,
+            "mean": 6.080011592324202,
+            "median": 5.608166044112295,
+            "p95": 9.206625050865114,
+            "p99": 11.00245793350041,
+            "max": 18.467708956450224
+          }
+        }
+      },
+      "changed_payload_rejected": {
+        "same_event": true,
+        "new_event": true
+      },
+      "audit": {
+        "passed": true,
+        "checks": {
+          "workflow_identities": true,
+          "workflow_state_and_payload": true,
+          "inbox_identities": true,
+          "one_initial_event_per_order": true,
+          "outbox_content": true,
+          "one_unstarted_job_per_order": true,
+          "no_seller_work": true
+        },
+        "row_counts": {
+          "workflow_jobs": 2000,
+          "cancellation_checks": 0,
+          "delivery_checks": 0,
+          "outbox": 2000,
+          "processed_events": 3000,
+          "line_attempts": 0,
+          "workflow_lines": 0,
+          "workflows": 2000
+        }
+      },
+      "repeat": 2
+    },
+    {
+      "passed": true,
+      "orders_per_dataset": 1000,
+      "concurrency": 10,
+      "workloads": {
+        "unique_acceptance": {
+          "requests": 1000,
+          "concurrency": 10,
+          "elapsed_seconds": 1.280719125061296,
+          "successful_ops_per_second": 780.8113273487186,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 12.763073578826152,
+            "median": 11.977416463196278,
+            "p95": 16.97683404199779,
+            "p99": 30.04012501332909,
+            "max": 33.955082995817065
+          }
+        },
+        "same_event_replay": {
+          "requests": 1000,
+          "concurrency": 10,
+          "elapsed_seconds": 0.7492154169594869,
+          "successful_ops_per_second": 1334.7296082857756,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 7.466286876820959,
+            "median": 6.916374957654625,
+            "p95": 9.912499925121665,
+            "p99": 16.776584088802338,
+            "max": 21.70241705607623
+          }
+        },
+        "concurrent_duplicate_race": {
+          "requests": 3000,
+          "concurrency": 10,
+          "elapsed_seconds": 4.89716637507081,
+          "successful_ops_per_second": 612.5991584177333,
+          "successful": 3000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000,
+            "duplicate_event": 1000,
+            "duplicate_order": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 3000,
+            "mean": 16.303112577685777,
+            "median": 17.325749970041215,
+            "p95": 22.141082910820842,
+            "p99": 34.68741604592651,
+            "max": 44.47262501344085
+          }
+        }
+      },
+      "changed_payload_rejected": {
+        "same_event": true,
+        "new_event": true
+      },
+      "audit": {
+        "passed": true,
+        "checks": {
+          "workflow_identities": true,
+          "workflow_state_and_payload": true,
+          "inbox_identities": true,
+          "one_initial_event_per_order": true,
+          "outbox_content": true,
+          "one_unstarted_job_per_order": true,
+          "no_seller_work": true
+        },
+        "row_counts": {
+          "workflow_jobs": 2000,
+          "cancellation_checks": 0,
+          "delivery_checks": 0,
+          "outbox": 2000,
+          "processed_events": 3000,
+          "line_attempts": 0,
+          "workflow_lines": 0,
+          "workflows": 2000
+        }
+      },
+      "repeat": 2
+    },
+    {
+      "passed": true,
+      "orders_per_dataset": 1000,
+      "concurrency": 1,
+      "workloads": {
+        "unique_acceptance": {
+          "requests": 1000,
+          "concurrency": 1,
+          "elapsed_seconds": 7.39940266602207,
+          "successful_ops_per_second": 135.14604423300042,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 7.397903340635821,
+            "median": 7.602645491715521,
+            "p95": 10.043874965049326,
+            "p99": 11.348791071213782,
+            "max": 15.91954194009304
+          }
+        },
+        "same_event_replay": {
+          "requests": 1000,
+          "concurrency": 1,
+          "elapsed_seconds": 4.75165462505538,
+          "successful_ops_per_second": 210.45300614380093,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 4.750154709094204,
+            "median": 4.671124508604407,
+            "p95": 5.89783291798085,
+            "p99": 6.7581250332295895,
+            "max": 8.25195899233222
+          }
+        },
+        "concurrent_duplicate_race": {
+          "requests": 3000,
+          "concurrency": 1,
+          "elapsed_seconds": 18.091838374966756,
+          "successful_ops_per_second": 165.82062794409154,
+          "successful": 3000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000,
+            "duplicate_order": 1000,
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 3000,
+            "mean": 6.029188421438448,
+            "median": 5.614396010059863,
+            "p95": 9.302666992880404,
+            "p99": 10.5336660053581,
+            "max": 16.184750013053417
+          }
+        }
+      },
+      "changed_payload_rejected": {
+        "same_event": true,
+        "new_event": true
+      },
+      "audit": {
+        "passed": true,
+        "checks": {
+          "workflow_identities": true,
+          "workflow_state_and_payload": true,
+          "inbox_identities": true,
+          "one_initial_event_per_order": true,
+          "outbox_content": true,
+          "one_unstarted_job_per_order": true,
+          "no_seller_work": true
+        },
+        "row_counts": {
+          "workflow_jobs": 2000,
+          "cancellation_checks": 0,
+          "delivery_checks": 0,
+          "outbox": 2000,
+          "processed_events": 3000,
+          "line_attempts": 0,
+          "workflow_lines": 0,
+          "workflows": 2000
+        }
+      },
+      "repeat": 3
+    },
+    {
+      "passed": true,
+      "orders_per_dataset": 1000,
+      "concurrency": 10,
+      "workloads": {
+        "unique_acceptance": {
+          "requests": 1000,
+          "concurrency": 10,
+          "elapsed_seconds": 1.2582110409857705,
+          "successful_ops_per_second": 794.7792281464405,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 12.523426951724105,
+            "median": 11.851999966893345,
+            "p95": 15.08458296302706,
+            "p99": 26.207665912806988,
+            "max": 34.975499962456524
+          }
+        },
+        "same_event_replay": {
+          "requests": 1000,
+          "concurrency": 10,
+          "elapsed_seconds": 0.8706741669448093,
+          "successful_ops_per_second": 1148.5352821584156,
+          "successful": 1000,
+          "errors": {},
+          "outcomes": {
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 1000,
+            "mean": 8.667885171016678,
+            "median": 7.998937973752618,
+            "p95": 12.459249934181571,
+            "p99": 19.196709035895765,
+            "max": 24.481083964928985
+          }
+        },
+        "concurrent_duplicate_race": {
+          "requests": 3000,
+          "concurrency": 10,
+          "elapsed_seconds": 5.404509374988265,
+          "successful_ops_per_second": 555.0920151760332,
+          "successful": 3000,
+          "errors": {},
+          "outcomes": {
+            "created": 1000,
+            "duplicate_order": 1000,
+            "duplicate_event": 1000
+          },
+          "latency_ms_all_attempts": {
+            "count": 3000,
+            "mean": 17.984356265786726,
+            "median": 17.688583524432033,
+            "p95": 28.84037501644343,
+            "p99": 40.69408401846886,
+            "max": 49.95829099789262
+          }
+        }
+      },
+      "changed_payload_rejected": {
+        "same_event": true,
+        "new_event": true
+      },
+      "audit": {
+        "passed": true,
+        "checks": {
+          "workflow_identities": true,
+          "workflow_state_and_payload": true,
+          "inbox_identities": true,
+          "one_initial_event_per_order": true,
+          "outbox_content": true,
+          "one_unstarted_job_per_order": true,
+          "no_seller_work": true
+        },
+        "row_counts": {
+          "workflow_jobs": 2000,
+          "cancellation_checks": 0,
+          "delivery_checks": 0,
+          "outbox": 2000,
+          "processed_events": 3000,
+          "line_attempts": 0,
+          "workflow_lines": 0,
+          "workflows": 2000
+        }
+      },
+      "repeat": 3
+    }
+  ],
+  "passed": true,
+  "cleanup_requested": true,
+  "cleanup_completed": true,
+  "postgresql": {
+    "version": "PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "synchronous_commit": "on",
+    "fsync": "on",
+    "max_connections": "100"
+  },
+  "git_revision": "4364b8d5a7e404eeff6e6a10ea667453f3398fa7",
+  "git_tracked_changes": true,
+  "pool": {
+    "implementation": "AsyncAdaptedQueuePool",
+    "status_before_warmup": "Pool size: 5  Connections in pool: 1 Current Overflow: -4 Current Checked out connections: 0"
+  },
+  "summary": [
+    {
+      "concurrency": 1,
+      "workload": "unique_acceptance",
+      "repeats": 3,
+      "all_trials_passed": true,
+      "ops_per_second_mean": 137.08148580536084,
+      "ops_per_second_sample_stdev": 2.995494962595309,
+      "ops_per_second_min": 135.14604423300042,
+      "ops_per_second_max": 140.53185427313386,
+      "p95_ms_mean_across_trials": 9.644402695509294,
+      "error_count": 0
+    },
+    {
+      "concurrency": 1,
+      "workload": "same_event_replay",
+      "repeats": 3,
+      "all_trials_passed": true,
+      "ops_per_second_mean": 210.23460575574373,
+      "ops_per_second_sample_stdev": 0.22240288754289542,
+      "ops_per_second_min": 210.00840557342553,
+      "ops_per_second_max": 210.45300614380093,
+      "p95_ms_mean_across_trials": 5.952833336777985,
+      "error_count": 0
+    },
+    {
+      "concurrency": 1,
+      "workload": "concurrent_duplicate_race",
+      "repeats": 3,
+      "all_trials_passed": true,
+      "ops_per_second_mean": 162.3175882671177,
+      "ops_per_second_sample_stdev": 4.916746527107642,
+      "ops_per_second_min": 156.69683967111524,
+      "ops_per_second_max": 165.82062794409154,
+      "p95_ms_mean_across_trials": 9.37725002101312,
+      "error_count": 0
+    },
+    {
+      "concurrency": 10,
+      "workload": "unique_acceptance",
+      "repeats": 3,
+      "all_trials_passed": true,
+      "ops_per_second_mean": 798.9209841679907,
+      "ops_per_second_sample_stdev": 20.496819100369887,
+      "ops_per_second_min": 780.8113273487186,
+      "ops_per_second_max": 821.1723970088132,
+      "p95_ms_mean_across_trials": 15.14851402801772,
+      "error_count": 0
+    },
+    {
+      "concurrency": 10,
+      "workload": "same_event_replay",
+      "repeats": 3,
+      "all_trials_passed": true,
+      "ops_per_second_mean": 1262.014242693087,
+      "ops_per_second_sample_stdev": 99.56573092661434,
+      "ops_per_second_min": 1148.5352821584156,
+      "ops_per_second_max": 1334.7296082857756,
+      "p95_ms_mean_across_trials": 10.815360971416036,
+      "error_count": 0
+    },
+    {
+      "concurrency": 10,
+      "workload": "concurrent_duplicate_race",
+      "repeats": 3,
+      "all_trials_passed": true,
+      "ops_per_second_mean": 575.4802240966171,
+      "ops_per_second_sample_stdev": 32.19791546476831,
+      "ops_per_second_min": 555.0920151760332,
+      "ops_per_second_max": 612.5991584177333,
+      "p95_ms_mean_across_trials": 26.504833290042978,
+      "error_count": 0
+    }
+  ],
+  "finished_at": "2026-12-06T09:19:28.189900+00:00"
+}
