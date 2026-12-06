@@ -32,7 +32,7 @@ def _error(status: int, code: str, message: str, retry_after: int | None = None)
 async def get_order_status(order_id: str, request: Request):
     if not ORDER_ID.fullmatch(order_id):
         return _error(400, "INVALID_ORDER_ID",
-                      "order_id must be 1-128 characters of A-Z, a-z, 0-9, '-' or '_'.")
+                      "order_id must be 1-128 characters of A-Z, a-z, 0-9, '_', '.', ':' or '-'.")
     settings = request.app.state.settings
     try:
         async with request.app.state.sessions() as session:

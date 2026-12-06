@@ -35,7 +35,9 @@ ORDER_CREATED = "order.created"
 ACCEPTED = "ACCEPTED"
 COORDINATOR_PENDING = "PENDING"
 
-# TODO(B): confirm against contracts/status-values.md once published.
+# Attempt summary per event, as in B's catalog (contracts/status-values.md). Events not
+# listed (line.quoting, line.replacement_started, line.unfulfilled, line.delivery_*) do not
+# change the attempt's outcome; e.g. line.unfulfilled must not relabel an old attempt.
 ATTEMPT_OUTCOME_BY_EVENT = {
     "line.reserving": "IN_PROGRESS",
     "line.reserved": "RESERVED",
