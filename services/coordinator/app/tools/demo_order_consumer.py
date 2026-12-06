@@ -70,13 +70,22 @@ async def run_demo(settings, *, cleanup=False):
         await asyncio.wait_for(admin.create_topics([
             NewTopic(name=topic, num_partitions=2, replication_factor=1)]), timeout)
         created = True
+        # Initialize ALL partitions while the topic is completely empty, then
+        # restart without the bootstrap flag. No record commit can mask a missing
+        # initialization here; this regresses fresh-group empty-partition failures.
+        async with kafka_order_source(config, bootstrap_earliest=True) as (consumer, assignment):
+            bootstrap_offsets = [await asyncio.wait_for(consumer.committed(tp), timeout)
+                                 for tp in (p0, p1)]
+            assert bootstrap_offsets == [0, 0]
+            empty = await make_intake(config, consumer, assignment, sessions).run_once()
+            assert empty.processed == 0 and await db_counts() == [0, 0, 0]
         async with kafka_publisher(settings) as publisher:
             async def send(value, partition, key):
                 await asyncio.wait_for(publisher.producer.send_and_wait(
                     topic, partition=partition, key=key, value=value), timeout)
             await send(original.model_dump_json().encode(), 0, ids[0].encode())
             # Real group, DB and source record. Only offset-commit failure is injected.
-            async with kafka_order_source(config, bootstrap_earliest=True) as (consumer, assignment):
+            async with kafka_order_source(config) as (consumer, assignment):
                 failed = make_intake(config, FailBeforeOffsetCommit(consumer), assignment, sessions)
                 try:
                     async with asyncio.timeout(timeout * 3):
@@ -87,7 +96,7 @@ async def run_demo(settings, *, cleanup=False):
                 else:
                     raise AssertionError("failure injection did not run")
                 committed_after_failure = await asyncio.wait_for(consumer.committed(p0), timeout)
-                assert committed_after_failure is None
+                assert committed_after_failure == 0  # Bootstrap offset; record still unacknowledged.
                 assert await db_counts() == [1, 1, 1]
 
             # One record replays from the original broker offset; the others are
@@ -96,7 +105,7 @@ async def run_demo(settings, *, cleanup=False):
             await send(duplicate_order.model_dump_json().encode(), 0, ids[0].encode())
             await send(other.model_dump_json().encode(), 1, ids[1].encode())
             totals = dict(processed=0, created=0, duplicate_event=0, duplicate_order=0)
-            async with kafka_order_source(config, bootstrap_earliest=True) as (consumer, assignment):
+            async with kafka_order_source(config) as (consumer, assignment):
                 intake = make_intake(config, consumer, assignment, sessions)
                 async with asyncio.timeout(timeout * 3):
                     while totals["processed"] < 4:
@@ -133,6 +142,8 @@ async def run_demo(settings, *, cleanup=False):
                     assert all(w.status == "PENDING" and w.state_version == 1 for w in workflows)
             return {"infrastructure": "real_postgresql_and_kafka", "seller_mode": "not_used",
                 "topic": topic, "consumer_group": group, "order_ids": ids,
+                "bootstrap_committed_offsets": {"0": bootstrap_offsets[0], "1": bootstrap_offsets[1]},
+                "bootstrap_empty_processed": empty.processed,
                 "offset_after_simulated_commit_failure": committed_after_failure,
                 "database_rows_after_simulated_failure": [1, 1, 1],
                 "recovered_intake": totals, "committed_offsets": {"0": offsets[0], "1": offsets[1]},

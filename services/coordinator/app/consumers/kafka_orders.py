@@ -70,6 +70,8 @@ class OrderAssignment(ConsumerRebalanceListener):
 
     async def on_partitions_assigned(self, assigned):
         self.epoch += 1
+        epoch = self.epoch
+        assigned = tuple(sorted(assigned))
         self.ready.clear()
         self.partitions, self.error = frozenset(assigned), None
         try:
@@ -77,8 +79,30 @@ class OrderAssignment(ConsumerRebalanceListener):
                 async with asyncio.timeout(self.timeout):
                     offsets = await asyncio.gather(*[self.consumer.committed(tp) for tp in assigned])
                     new = [tp for tp, offset in zip(assigned, offsets) if offset is None]
-                    if new and not await self.consumer.seek_to_beginning(*new):
-                        raise TimeoutError("initial offset lookup did not complete")
+                    if new:
+                        # Seeking alone is not durable. Empty partitions may never
+                        # deliver a record whose normal DB-after-acceptance commit
+                        # could initialize the group. Save the earliest RETAINED
+                        # next offset, even when that partition is currently empty.
+                        beginnings = await self.consumer.beginning_offsets(new)
+                        if set(beginnings) != set(new) or any(
+                            type(offset) is not int or offset < 0
+                            for offset in beginnings.values()
+                        ):
+                            raise ValueError("invalid starting offsets")
+                        if self.epoch != epoch or self.partitions != frozenset(assigned):
+                            raise AssignmentChanged("assignment changed during bootstrap")
+                        for tp, offset in beginnings.items():
+                            self.consumer.seek(tp, offset)
+                        # This acknowledges NO records: the next offset is exactly
+                        # the beginning, not the fetched position or end offset.
+                        # Never include a partition with an existing group commit.
+                        await self.consumer.commit(beginnings)
+                        if self.epoch != epoch or self.partitions != frozenset(assigned):
+                            raise AssignmentChanged("assignment changed during bootstrap")
+        except asyncio.CancelledError:
+            self.error, self.partitions = "CancelledError", frozenset()
+            raise
         except Exception as error:
             # aiokafka may log callback failures; retain an explicit fail-closed guard.
             self.error = type(error).__name__

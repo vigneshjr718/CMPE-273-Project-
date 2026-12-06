@@ -19,7 +19,7 @@ async def test_liveness_does_not_require_database_and_failure_is_not_ready():
     app = create_app(settings(), database_probe=failing)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            assert (await client.get("/health")).json()["implementation"] == "foundation"
+            assert (await client.get("/health")).json()["implementation"] == "durable_workflows"
             response = await client.get("/ready")
             assert response.status_code == 503
             assert "secret-password" not in response.text
@@ -33,6 +33,7 @@ async def test_successful_probe_and_request_id():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/ready", headers={"X-Request-ID": "order-42"})
             assert response.status_code == 200
+            assert response.json()["implementation"] == "durable_workflows"
             assert response.json()["workers"] == "not_started_in_http_process"
             assert response.headers["X-Request-ID"] == "order-42"
             response = await client.get("/health", headers={"X-Request-ID": "bad value"})

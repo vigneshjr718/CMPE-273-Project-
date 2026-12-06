@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from aiokafka import TopicPartition
-from aiokafka.errors import CommitFailedError
+from aiokafka.errors import CommitFailedError, NoOffsetForPartitionError
 import pytest
 from sqlalchemy import event as sql_event, select
 from sqlalchemy.orm import Session
@@ -245,20 +245,38 @@ class SourceBroker:
     def __init__(self, **kwargs):
         self.kwargs, self.stopped, self.seeks = kwargs, False, []
         self.offsets = {P0: None, P1: 9}
+        self.beginnings, self.commits, self.initial_reads = {P0: 0, P1: 0}, [], []
+        self.positions = {}
         self.fail_start = False
     def subscribe(self, topics, listener):
         self.topics, self.listener = topics, listener
     async def start(self):
         if self.fail_start:
             raise RuntimeError("unavailable")
-        await self.listener.on_partitions_assigned([P0, P1])
+        await self.listener.on_partitions_assigned(list(self.offsets))
     async def stop(self):
         self.stopped = True
     async def committed(self, partition):
         return self.offsets[partition]
+    async def beginning_offsets(self, partitions):
+        self.initial_reads.append(tuple(partitions))
+        return {tp: self.beginnings[tp] for tp in partitions}
+    def seek(self, partition, offset):
+        self.seeks.append((partition, offset))
+        self.positions[partition] = offset
     async def seek_to_beginning(self, *partitions):
-        self.seeks.extend(partitions)
+        # Old implementation only updated these transient positions.
+        for tp in partitions:
+            self.seek(tp, self.beginnings[tp])
         return True
+    async def commit(self, offsets):
+        self.commits.append(dict(offsets))
+        self.offsets.update(offsets)
+    async def getmany(self, **kwargs):
+        for tp, offset in self.offsets.items():
+            if offset is None and tp not in self.positions:
+                raise NoOffsetForPartitionError(tp)
+        return {}
 
 
 @pytest.mark.parametrize("bootstrap", [False, True])
@@ -274,9 +292,103 @@ async def test_source_disables_auto_commit_and_never_resets_existing_offsets(boo
         assert consumer.kwargs["isolation_level"] == "read_committed"
         assert consumer.kwargs["group_id"] == settings.consumer_group
         assert consumer.topics == [TOPIC]
-        assert consumer.seeks == ([P0] if bootstrap else [])
+        assert consumer.seeks == ([(P0, 0)] if bootstrap else [])
+        assert consumer.commits == ([{P0: 0}] if bootstrap else [])
+        assert consumer.offsets[P1] == 9
         ownership.require(ownership.epoch, P0)
     assert made[0].stopped
+
+
+@pytest.mark.parametrize("beginnings", [{P0: 0, P1: 0}, {P0: 7, P1: 12}])
+async def test_bootstrap_empty_partitions_survive_fresh_consumer_without_reset(beginnings):
+    saved = {tp: None for tp in beginnings}
+    def factory(**kwargs):
+        consumer = SourceBroker(**kwargs)
+        consumer.offsets, consumer.beginnings = saved, beginnings
+        return consumer
+    settings = Settings(_env_file=None)
+    async with kafka_order_source(settings, bootstrap_earliest=True, consumer_factory=factory) as (consumer, _):
+        assert await consumer.getmany() == {}  # No records to acknowledge.
+        assert consumer.commits == [beginnings]
+        assert saved == beginnings  # Includes retained offsets greater than zero.
+    async with kafka_order_source(settings, consumer_factory=factory) as (consumer, _):
+        assert await consumer.getmany() == {}
+        assert not consumer.commits and not consumer.seeks
+
+
+async def test_bootstrap_never_moves_existing_offsets_even_when_everything_is_saved():
+    broker = SourceBroker()
+    broker.offsets = {P0: 31, P1: 47}
+    async with kafka_order_source(Settings(_env_file=None), bootstrap_earliest=True,
+                                  consumer_factory=lambda **kwargs: broker):
+        assert not broker.initial_reads and not broker.seeks and not broker.commits
+        assert broker.offsets == {P0: 31, P1: 47}
+
+
+async def test_bootstrap_lost_commit_reply_is_safe_on_next_start():
+    saved, made = {P0: None, P1: 9}, []
+    def factory(**kwargs):
+        broker = SourceBroker(**kwargs)
+        broker.offsets = saved
+        if not made:
+            commit = broker.commit
+            async def lost_reply(offsets):
+                await commit(offsets)
+                raise TimeoutError("broker committed, reply lost")
+            broker.commit = lost_reply
+        made.append(broker)
+        return broker
+    with pytest.raises(AssignmentChanged):
+        async with kafka_order_source(Settings(_env_file=None), bootstrap_earliest=True,
+                                      consumer_factory=factory):
+            pytest.fail("lost acknowledgement must fail closed")
+    assert saved == {P0: 0, P1: 9}
+    async with kafka_order_source(Settings(_env_file=None), bootstrap_earliest=True,
+                                  consumer_factory=factory) as (consumer, _):
+        assert await consumer.getmany() == {}
+        assert not consumer.initial_reads and not consumer.seeks and not consumer.commits
+
+
+@pytest.mark.parametrize("failure", ["lookup", "commit", "timeout", "bad_offsets", "rebalance"])
+async def test_bootstrap_failure_cannot_release_records_to_intake(failure):
+    broker = SourceBroker()
+    async def beginnings(partitions):
+        if failure == "lookup":
+            raise RuntimeError("beginning offset lookup failed")
+        if failure == "timeout":
+            await asyncio.Event().wait()
+        if failure == "rebalance":
+            await broker.listener.on_partitions_revoked([P0, P1])
+        return {} if failure == "bad_offsets" else {tp: 0 for tp in partitions}
+    broker.beginning_offsets = beginnings
+    if failure == "commit":
+        async def fail_commit(offsets):
+            raise CommitFailedError()
+        broker.commit = fail_commit
+    settings = Settings(_env_file=None, kafka_operation_timeout_seconds=.01)
+    with pytest.raises(AssignmentChanged):
+        async with kafka_order_source(settings, bootstrap_earliest=True,
+                                      consumer_factory=lambda **kwargs: broker):
+            pytest.fail("initialization failure must not allow polling")
+    assert broker.stopped and broker.offsets == {P0: None, P1: 9}
+
+
+async def test_cancelled_bootstrap_is_not_ready_for_intake():
+    broker = SourceBroker()
+    started = asyncio.Event()
+    async def hanging(partitions):
+        started.set()
+        await asyncio.Event().wait()
+    broker.beginning_offsets = hanging
+    ownership = OrderAssignment(bootstrap_earliest=True)
+    ownership.consumer = broker
+    task = asyncio.create_task(ownership.on_partitions_assigned([P0, P1]))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    with pytest.raises(AssignmentChanged):
+        await ownership.wait_ready()
 
 
 async def test_startup_failure_closes_consumer():
