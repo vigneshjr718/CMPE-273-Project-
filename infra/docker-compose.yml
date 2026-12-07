@@ -166,8 +166,7 @@ services:
   # All app services are in the "apps" profile, so starting infra alone works before
   # every owner has a Dockerfile. Add `--profile apps` to start them.
 
-  # ---- Owner: A. Order service (port 8001, order_db), from services/order/compose.fragment.yaml.
-  # One-shot: A's Alembic migrations, only order_db, after D's db-init.
+ # ---- Owner: A. Order service (port 8001, order_db).
   order-migrate:
     profiles: [apps]
     build: &order-build
@@ -180,7 +179,6 @@ services:
       ORDER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       ORDER_CREATED_TOPIC: order.created
       ORDER_KAFKA_ENABLED: "true"
-      ORDER_STATUS_BASE_URL: http://tracker:8004
     depends_on:
       postgres:
         condition: service_healthy
