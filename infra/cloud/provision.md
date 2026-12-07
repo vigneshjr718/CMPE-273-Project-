@@ -115,6 +115,11 @@ sudo usermod -aG docker "$USER"    # log out and back in
 All Docker images, containers and **named volumes** (`postgres-data`, `kafka-data`) are therefore
 on the encrypted disk.
 
+Backup directory, once (`/mnt/data` is root-owned; `scripts/backup.sh` runs as your user):
+```bash
+sudo install -d -m 700 -o "$USER" -g "$USER" /mnt/data/backups
+```
+
 ## 5. Secrets
 
 ```bash

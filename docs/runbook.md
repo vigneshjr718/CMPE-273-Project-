@@ -113,6 +113,10 @@ sudo systemctl start docker`.
 
 ## Backups
 
+One-time setup (provision.md §4): `/mnt/data` is root-owned, so create the backup directory for
+your user first. `backup.sh` stops with this hint if it can't write there:
+`sudo install -d -m 700 -o "$USER" -g "$USER" /mnt/data/backups`
+
 ```bash
 scripts/backup.sh                 # -> /mnt/data/backups/<UTC timestamp>/
 KEEP_BACKUPS=14 scripts/backup.sh # same, then keep only the newest 14

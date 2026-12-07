@@ -31,6 +31,14 @@ DEST="$BACKUP_DIR/$STAMP"
 WORK="$DEST.partial"
 
 umask 077   # dumps contain all data and role password hashes
+# BACKUP_DIR must exist (or be creatable) and be writable by this user. On the VM, /mnt/data is
+# root-owned, so /mnt/data/backups is created once by root (provision.md section 4).
+parent="$BACKUP_DIR"; while [[ ! -d "$parent" ]]; do parent="$(dirname "$parent")"; done
+if [[ ! -w "$parent" ]]; then
+  echo "backup: ERROR: cannot write to $parent (need $BACKUP_DIR). One-time fix:" >&2
+  echo "  sudo install -d -m 700 -o \"\$USER\" -g \"\$USER\" $BACKUP_DIR" >&2
+  exit 1
+fi
 mkdir -p "$WORK"
 trap 'echo "backup: FAILED, leaving $WORK for inspection" >&2' ERR
 
