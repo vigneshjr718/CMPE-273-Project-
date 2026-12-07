@@ -1,5 +1,9 @@
 # Customer interface handoff
 
+> Historical scope of UI PR #23. The later optional login, ownership and status
+> proxy changes are in [Customer auth handoff](CUSTOMER_AUTH_HANDOFF.md). Wendy
+> owns that follow-up; statements below about unassigned auth describe the original baseline.
+
 Wendy's expanded frontend contribution, building on Vignesh's initial form and
 Order Service. Prepared from main `a62257d` after integration #21 and docs #22.
 

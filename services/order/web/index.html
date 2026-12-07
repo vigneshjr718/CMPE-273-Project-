@@ -8,9 +8,10 @@
       content="Explore repair parts, build one order, and follow progress across five sellers with PartStream."
     />
     <title>PartStream — Parts that keep you moving</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=2" />
     <script src="/assets/model.js?v=1" defer></script>
-    <script src="/assets/app.js?v=1" defer></script>
+    <script src="/assets/auth.js?v=1" defer></script>
+    <script src="/assets/app.js?v=2" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#catalog">Skip to parts</a>
@@ -25,9 +26,16 @@
           ><a href="#how-it-works">How it works</a
           ><a href="#tracking">Track an order</a>
         </nav>
+        <div class="nav-actions">
+        <div id="account-controls" class="account-controls" hidden>
+          <span id="account-name"></span>
+          <button id="sign-in" class="account-button" type="button">Sign in</button>
+          <button id="sign-out" class="account-button" type="button" hidden>Sign out</button>
+        </div>
         <a class="order-link" href="#order-builder"
-          >Your order <span id="cart-count">0</span></a
+          >Your cart <span id="cart-count">0</span></a
         >
+        </div>
       </div>
     </header>
 
@@ -344,9 +352,18 @@
           >PartStream<span class="brand-dot">.</span></a
         >
         <p>Keep repairs moving.</p>
-        <span>CMPE 273 · Team project · Simulated sellers</span>
+
       </div>
     </footer>
+    <dialog id="login-dialog" aria-labelledby="login-title" aria-describedby="login-message">
+      <button id="login-close" class="account-button login-close" type="button" aria-label="Close sign-in">✕</button>
+      <p class="eyebrow">WELCOME TO PARTSTREAM</p>
+      <h2 id="login-title">Keep your orders together<span>.</span></h2>
+      <p id="login-message">Sign in to continue</p>
+      <div id="login-providers"></div>
+      <button id="auth-retry" class="button button-secondary" type="button" hidden>Try again</button>
+      <p class="form-note">Your parts list stays here while you sign in. You can keep browsing without an account.</p>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <noscript
       ><div class="notice">

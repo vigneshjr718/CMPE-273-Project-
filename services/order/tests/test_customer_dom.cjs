@@ -9,7 +9,7 @@ const catalog = JSON.parse(
   fs.readFileSync(path.join(web, "catalog.json"), "utf8"),
 );
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
-const scripts = ["model.js", "app.js"].map((name) =>
+const scripts = ["model.js", "auth.js", "app.js"].map((name) =>
   fs.readFileSync(path.join(web, name), "utf8"),
 );
 const eventually = async (predicate) => {
@@ -33,6 +33,7 @@ function setup(options = {}) {
   w.matchMedia = () => ({ matches: true });
   w.HTMLElement.prototype.scrollIntoView = () => {};
   w.fetch = async (url, opts = {}) => {
+    if (url === "/auth/session") return new Response(JSON.stringify({ enabled: false, user: null, providers: [], csrf_token: null }));
     if (url === "/assets/catalog.json")
       return new Response(JSON.stringify(catalog));
     if (url === "/api/orders") {

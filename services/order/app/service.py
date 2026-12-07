@@ -24,12 +24,14 @@ def as_stored(order: Order, lines: list[OrderLine]) -> StoredOrder:
     )
 
 
-async def accept_order(session, request: OrderCreateRequest, idempotency_key: str, topic: str) -> tuple[StoredOrder, bool]:
+async def accept_order(session, request: OrderCreateRequest, idempotency_key: str, topic: str, owner_id: str | None = None) -> tuple[StoredOrder, bool]:
     if not idempotency_key or len(idempotency_key) > 256:
         raise HTTPException(400, "Idempotency-Key is required and must be 1-256 characters")
     digest = fingerprint(request)
     existing = await session.scalar(select(Order).where(Order.idempotency_key == idempotency_key))
     if existing:
+        if existing.owner_id != owner_id:
+            raise HTTPException(409, "Idempotency-Key is unavailable")
         if existing.request_fingerprint != digest:
             raise HTTPException(409, "Idempotency-Key was already used with a different payload")
         lines = list((await session.scalars(select(OrderLine).where(OrderLine.order_id == existing.order_id))).all())
@@ -41,7 +43,7 @@ async def accept_order(session, request: OrderCreateRequest, idempotency_key: st
                        quantity=line.quantity, needed_by=line.needed_by)
              for i, line in enumerate(request.lines, start=1)]
     order = Order(order_id=order_id, idempotency_key=idempotency_key, request_fingerprint=digest,
-                  status="PROCESSING", payload=request.model_dump(mode="json"), created_at=now)
+                  status="PROCESSING", payload=request.model_dump(mode="json"), created_at=now, owner_id=owner_id)
     payload = OrderCreatedPayload(order_id=order_id, lines=[StoredOrderLine(
         line_id=x.line_id, part_id=x.part_id, quantity=x.quantity, needed_by=x.needed_by) for x in lines])
     event_id = str(uuid4())
