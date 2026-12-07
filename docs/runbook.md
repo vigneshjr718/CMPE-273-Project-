@@ -113,6 +113,10 @@ sudo systemctl start docker`.
 
 ## Backups
 
+One-time setup (provision.md §4): `/mnt/data` is root-owned, so create the backup directory for
+your user first. `backup.sh` stops with this hint if it can't write there:
+`sudo install -d -m 700 -o "$USER" -g "$USER" /mnt/data/backups`
+
 ```bash
 scripts/backup.sh                 # -> /mnt/data/backups/<UTC timestamp>/
 KEEP_BACKUPS=14 scripts/backup.sh # same, then keep only the newest 14
@@ -132,23 +136,38 @@ KEEP_BACKUPS=14 scripts/backup.sh # same, then keep only the newest 14
 
 ## Restore (rehearse once before Dec 7)
 
+Stop the services that use the databases you restore; everything else may keep running.
+`restore.sh` refuses (and names them) while one is still running.
 ```bash
-docker compose -f infra/docker-compose.yml --profile apps stop        # infra keeps running
-scripts/restore.sh --yes --replay-tracker /mnt/data/backups/<stamp>              # everything
-scripts/restore.sh --yes --replay-tracker /mnt/data/backups/<stamp> tracker_db   # one DB
-docker compose -f infra/docker-compose.yml --profile apps up -d --wait
+C="docker compose -f infra/docker-compose.yml --profile apps"
+# everything: stop every app (infra keeps running)
+$C stop && scripts/restore.sh --yes --replay-tracker /mnt/data/backups/<stamp> && $C up -d --wait
+# only the tracker's projection (rebuilt from Kafka): the rest of the stack keeps serving
+$C stop tracker && scripts/restore.sh --yes --replay-tracker /mnt/data/backups/<stamp> tracker_db && $C start tracker
 ```
+| Database | Stop first |
+|---|---|
+| `order_db` | `order` |
+| `coordinator_db` | `coordinator`, `coordinator-intake`, `coordinator-worker`, `coordinator-relay` |
+| `tracker_db` | `tracker` |
+| `sellerN_db` | `seller-N` |
+
 - Each restored database is dropped and recreated from the dump. Restoring `globals.sql` sets
   role passwords back to their values at backup time. The next `up` (db-init) re-applies the
-  passwords from `infra/.env`.
+  passwords from `infra/.env`. Database privileges (CONNECT only for the owner) come back with
+  the dump.
 - **Kafka offsets:** a restored database is older than the consumer offsets saved in Kafka.
   - `--replay-tracker` rewinds the tracker's consumer group to the earliest offset. The tracker
     then re-reads every event. Events it already has are skipped by `event_id`, and the missing
     ones are applied again.
   - Other consumers (e.g. the coordinator's `coordinator-v1` group) have the same issue.
     Their owners decide how to rewind them, so ask before restoring their databases.
-- Tested locally: restoring an older `tracker_db` with `--replay-tracker` brought back an order
-  published after the backup, with no duplicate history rows or dead-letter rows.
+- Tested locally with the full stack: all 8 databases backed up and restored with identical
+  row counts per database, and the stack took orders again afterwards. The acceptance run
+  (`scripts/acceptance/run.sh`) repeats this on the VM without touching live data (it
+  restores into a throwaway container and compares row counts per table), and runs
+  `tests/e2e/test_tracker_replay.py`, which restores an older `tracker_db` with
+  `--replay-tracker` and checks that an order placed after the backup comes back.
 - After a restore, each owner verifies their own data.
 
 ## LUKS key
