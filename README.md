@@ -198,9 +198,13 @@ docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --pro
 ```
 Apps wait until Postgres is healthy and `db-init` and `kafka-init` have finished. `order-migrate`
 and `coordinator-migrate` apply A's and B's Alembic migrations before their services start.
-Open the app at <http://localhost/>: the Caddy `proxy` routes `/api/orders*` to the order
-service, `/api/status/*` to the tracker (both with `/api` stripped) and everything else to the
-order service's page. Routes: [infra/proxy/Caddyfile](infra/proxy/Caddyfile).
+Open the app at <http://localhost/>. The Caddy `proxy` sends everything to the order service:
+- `/api/orders*` and `/api/status/*`, with `/api` stripped. The order service checks that the
+  order may be viewed, then forwards `/status/*` to the tracker.
+- `/auth/*` (customer sign-in) and the page at `/`.
+
+Routes: [infra/proxy/Caddyfile](infra/proxy/Caddyfile). Customer sign-in is off unless
+`ORDER_AUTH_ENABLED=true` is set in `infra/.env` (see `infra/.env.example`).
 A new coordinator consumer group needs a one-time initialization; see
 [docs/runbook.md](docs/runbook.md), "Coordinator first start".
 
