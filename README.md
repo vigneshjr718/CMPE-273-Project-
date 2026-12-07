@@ -138,6 +138,8 @@ integrated runtime, including the customer UI.
 | Seller implementation and tests | [Seller guide](services/seller/README.md) | Seller API, configuration, persistence, and test instructions. |
 | Tracker implementation and tests | [Tracker guide](services/tracker/README.md) | Projection, Status API, and test instructions. |
 | Operational procedures | [Runbook](docs/runbook.md) | Runtime diagnosis and recovery procedures. |
+| Cloud acceptance run (D) | [docs/evidence/acceptance-20261207T025101Z](docs/evidence/acceptance-20261207T025101Z/summary.md) | 14/14 checks on the GCP VM through the proxy: normal, multi-seller, invalid input, last-unit race, duplicates, lost reply, slow seller, restart, recreation, backup/restore, tracker replay. |
+| Storage encryption benchmark (D) | [Storage analysis §2.5](docs/storage-analysis.md#25-measured-encryption-overhead) | LUKS vs plain disk on the VM: no throughput cost; +0.56 ms per synced write. |
 
 Still to record: complete deployed customer-flow and failure/recovery evidence,
 authentication ownership/implementation, and final report/demo handoff. B's measured

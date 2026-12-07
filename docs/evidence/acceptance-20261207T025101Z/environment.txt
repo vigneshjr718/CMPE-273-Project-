@@ -1,0 +1,25 @@
+date (UTC): 20261207T025101Z
+public URL: http://localhost
+commit: e3f2cce Merge pull request #25 from vigneshjr718/feature/package-d-evidence
+branch: main
+docker: 29.10.0
+
+SERVICE               IMAGE                                                                     STATUS                      PORTS
+coordinator           sha256:18382f06dc973ffeb96a56ba7c03908f14a5faa7682daed445ed2f0a121c82a7   Up 2 hours (healthy)        8002/tcp
+coordinator-intake    sha256:a4b6d4123c3725d171f9be19984b7876e44d0e8636f6747e25fe4d493bd67cb5   Up 2 hours                  8002/tcp
+coordinator-migrate   sha256:37537ed17899d6580727d908a1bb5be7c6ff409414dbb8a954d09b4d15462846   Exited (0) 42 minutes ago   
+coordinator-relay     sha256:64cec5295bf6124d472327be6e4b381b2f0915580b6e5ee72035e3c56435e4d6   Up 2 hours                  8002/tcp
+coordinator-worker    sha256:83bdddcff58121f3b4995e4417c2d2223fe7a9b2a93f97145a239783c8ea98ac   Up 2 hours                  8002/tcp
+db-init               postgres:16                                                               Exited (0) 42 minutes ago   
+kafka                 apache/kafka:4.1.2                                                        Up 2 weeks (healthy)        9092/tcp
+kafka-init            apache/kafka:4.1.2                                                        Exited (0) 41 minutes ago   
+order                 sha256:c2a882890e14ba9212dd63d1a74925757e9d7c42b7cbd01af8a6d89cb775e61e   Up 44 minutes (healthy)     8001/tcp
+order-migrate         sha256:00d964cca6a90605df04ec162bba87f173c8474c5c9673ceda67f478dd9361f2   Exited (0) 42 minutes ago   
+postgres              postgres:16                                                               Up 2 weeks (healthy)        5432/tcp
+proxy                 caddy:2.10.2-alpine                                                       Up 2 hours (healthy)        443/tcp, 0.0.0.0:80->80/tcp, [::]:80->80/tcp, 2019/tcp, 443/udp
+seller-1              sha256:6779e4552030c15ed7d72e00119c653f7603e373e6ae5d25bbcbf75afbf68dc5   Up 2 hours (healthy)        8101-8105/tcp
+seller-2              sha256:a47680119d5b7b94bd14fd077ad6b4afb2ff8df56599ceffc214e41beb5c11d3   Up 2 hours (healthy)        8101-8105/tcp
+seller-3              sha256:049d56836eb957252a3b3fa6d0062a802bcfc217504ddde2d51bae0f0a959125   Up 2 hours (healthy)        8101-8105/tcp
+seller-4              sha256:4c5ce971331e21b6a672bad2302ae4c3bff9c321c1b8b6dfaa8f3ce02e4a64e2   Up 2 hours (healthy)        8101-8105/tcp
+seller-5              sha256:9758134ff4fb983bc27f143d52768bff494b943b01d86ed11d0900ae1cfcec1e   Up 2 hours (healthy)        8101-8105/tcp
+tracker               sha256:fda27f727a29a5c90b5f551a8aa8625230e0782c970f667c9d6591bbdc7af0fe   Up 2 hours (healthy)        8004/tcp

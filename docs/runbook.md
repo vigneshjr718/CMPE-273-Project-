@@ -168,7 +168,41 @@ $C stop tracker && scripts/restore.sh --yes --replay-tracker /mnt/data/backups/<
   restores into a throwaway container and compares row counts per table), and runs
   `tests/e2e/test_tracker_replay.py`, which restores an older `tracker_db` with
   `--replay-tracker` and checks that an order placed after the backup comes back.
+- **VM result (2026-12-07, main at e3f2cce):** both checks passed. All 8 databases restored
+  with matching row counts in 64.6 s. The tracker replay brought back the newer order, with
+  0 missing, 0 regressed and 0 duplicate rows, in 175.1 s. See
+  [Acceptance run](#acceptance-run-on-the-vm).
 - After a restore, each owner verifies their own data.
+
+## Acceptance run on the VM
+
+```bash
+scripts/acceptance/run.sh          # ~15 min; pauses/recreates containers, so not during a demo
+scripts/acceptance/pack-evidence.sh   # tars the results to ~/partstream-evidence-<stamp>.tgz
+```
+Latest result: [docs/evidence/acceptance-20261207T025101Z/](evidence/acceptance-20261207T025101Z/summary.md)
+(2026-12-07, main at e3f2cce, through the proxy at `http://localhost`). **14/14 passed**, about
+13 min in total:
+
+| Check | Result | Time |
+|---|---|---|
+| proxy_blocks_fault_endpoints | 9 admin/fault paths → 404/405; no rule reached a seller | 6.0 s |
+| normal_order | RESERVED at seller-1 in 3.7 s | 7.6 s |
+| multi_seller_order | line 1 → seller-2, line 2 → seller-4 | 4.9 s |
+| invalid_input | 8 invalid requests → 4xx, no order created | 1.0 s |
+| no_eligible_seller | UNFULFILLED (NO_ELIGIBLE_SELLER), 0 reservations | 25.3 s |
+| concurrent_last_unit | 6 concurrent orders for 1 unit → 1 RESERVED, 5 UNFULFILLED | 37.1 s |
+| duplicate_request | same key → same order (1 row, 1 event, 1 reservation); different body → 409 | 9.4 s |
+| duplicate_event | re-sent order.created + 2 workflow.events: no state change | 95.7 s |
+| lost_reply_reconciled | lost reply → UNKNOWN → RECONCILING → RESERVED, 1 reservation | 36.4 s |
+| slow_seller_fallback | seller-1 +3 s → RESERVED at seller-3 in 3.6 s | 14.4 s |
+| restart_recovery | down: 502, lag 1 → RESERVED after start; SIGKILL mid-quote → 1 reservation | 149.5 s |
+| container_recreation_keeps_data | 14 containers recreated; 17 orders and all counts intact | 163.6 s |
+| backup_restore_per_database | 8 databases restored, row counts match per table | 64.6 s |
+| tracker_restore_and_replay | restart catch-up + `--replay-tracker` rebuild, 0 missing / 0 duplicates | 175.1 s |
+
+Storage encryption benchmark (`scripts/bench/storage-encryption.sh`): results and analysis in
+[storage-analysis.md §2.5](storage-analysis.md#25-measured-encryption-overhead).
 
 ## LUKS key
 

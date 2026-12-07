@@ -1,0 +1,48 @@
+{
+ "check": "slow_seller_fallback",
+ "purpose": null,
+ "order_id": "ord-d97a167d-f854-474a-994a-bed2e9b722d7",
+ "transitions": [
+  [
+   0.0,
+   "HTTP 404"
+  ],
+  [
+   0.5,
+   "ACCEPTED [ACCEPTED@-]"
+  ],
+  [
+   1.0,
+   "PROCESSING [QUOTING@-]"
+  ],
+  [
+   3.1,
+   "PROCESSING [RESERVING@seller-3]"
+  ],
+  [
+   3.6,
+   "RESERVED [RESERVED@seller-3]"
+  ]
+ ],
+ "lines": [
+  {
+   "part_id": "ACC-SLOW-0A39265F",
+   "status": "RESERVED",
+   "reason": null,
+   "seller": "seller-3",
+   "attempts": [
+    "seller-3:RESERVED"
+   ]
+  }
+ ],
+ "seller_reservations": {
+  "seller-1": 0,
+  "seller-2": 0,
+  "seller-3": 1,
+  "seller-4": 0,
+  "seller-5": 0
+ },
+ "ok": true,
+ "result": "seller-1 quotes +3 s → RESERVED at seller-3 in 3.6 s",
+ "seconds": 14.4
+}

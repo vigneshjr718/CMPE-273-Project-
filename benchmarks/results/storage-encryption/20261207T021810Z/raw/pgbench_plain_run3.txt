@@ -1,0 +1,14 @@
+pgbench (16.16 (Debian 16.16-1.pgdg13+1))
+starting vacuum...end.
+transaction type: <builtin: TPC-B (sort of)>
+scaling factor: 50
+query mode: simple
+number of clients: 8
+number of threads: 2
+maximum number of tries: 1
+duration: 60 s
+number of transactions actually processed: 31794
+number of failed transactions: 0 (0.000%)
+latency average = 15.095 ms
+initial connection time = 27.012 ms
+tps = 529.982191 (without initial connection time)

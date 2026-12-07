@@ -1,0 +1,35 @@
+{
+ "check": "concurrent_last_unit",
+ "purpose": null,
+ "part": "ACC-LASTUNIT-C3201B63",
+ "outcomes": {
+  "ord-397c5ac3-e9b6-436a-92d0-f038e79e4f4e": "UNFULFILLED",
+  "ord-6e070d8b-9d74-44df-a3fd-d43436cb2a12": "UNFULFILLED",
+  "ord-75adf84b-9e51-4404-acf6-f363261bc79a": "UNFULFILLED",
+  "ord-b576cecb-e9f9-41ed-8ee6-c38d03a01faa": "UNFULFILLED",
+  "ord-7b8dce7c-9a1b-4c54-a246-2f5b9c7692eb": "UNFULFILLED",
+  "ord-b260db67-7ae1-4588-919d-5858c57826ba": "RESERVED"
+ },
+ "seller3_inventory": {
+  "part_id": "ACC-LASTUNIT-C3201B63",
+  "description": "Demo part ACC-LASTUNIT-C3201B63",
+  "total_quantity": 1,
+  "available_quantity": 0,
+  "reserved_quantity": 1,
+  "delivered_quantity": 0,
+  "unit_price_cents": 1000
+ },
+ "seller3_active_reservations": 1,
+ "seller_level_race_pytest": {
+  "exit_code": 0,
+  "deselected": "not test_cancel_frees_the_unit_for_the_next_buyer",
+  "output": [
+   "..........                                                               [100%]",
+   "10 passed, 5 deselected in 10.99s",
+   "3.12-slim: Pulling from library/python"
+  ]
+ },
+ "ok": true,
+ "result": "6 concurrent orders for 1 unit → 1 RESERVED, 5 UNFULFILLED; stock 0/1; C's race tests pass",
+ "seconds": 37.1
+}

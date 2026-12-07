@@ -1,0 +1,94 @@
+{
+ "check": "no_eligible_seller",
+ "purpose": "Unknown part, too little stock everywhere, and a deadline no seller can meet.",
+ "unknown_part": {
+  "order_id": "ord-a2ecc27a-3c4c-42a9-a8fa-cce7a138e8ec",
+  "transitions": [
+   [
+    0.0,
+    "HTTP 404"
+   ],
+   [
+    0.5,
+    "ACCEPTED [ACCEPTED@-]"
+   ],
+   [
+    1.1,
+    "PENDING [PENDING@-]"
+   ],
+   [
+    1.6,
+    "UNFULFILLED [UNFULFILLED@-]"
+   ]
+  ],
+  "lines": [
+   {
+    "part_id": "ACC-NOSTOCK-3B60D007",
+    "status": "UNFULFILLED",
+    "reason": "NO_ELIGIBLE_SELLER",
+    "seller": null,
+    "attempts": []
+   }
+  ],
+  "seller_reservations": {
+   "seller-1": 0,
+   "seller-2": 0,
+   "seller-3": 0,
+   "seller-4": 0,
+   "seller-5": 0
+  }
+ },
+ "insufficient_stock": {
+  "order_id": "ord-81b4542d-4008-4231-803a-4f9172dc7497",
+  "transitions": [
+   [
+    0.0,
+    "UNFULFILLED [UNFULFILLED@-]"
+   ]
+  ],
+  "lines": [
+   {
+    "part_id": "ACC-SHORT-9348A7B6",
+    "status": "UNFULFILLED",
+    "reason": "NO_ELIGIBLE_SELLER",
+    "seller": null,
+    "attempts": []
+   }
+  ],
+  "seller_reservations": {
+   "seller-1": 0,
+   "seller-2": 0,
+   "seller-3": 0,
+   "seller-4": 0,
+   "seller-5": 0
+  }
+ },
+ "deadline_too_close": {
+  "order_id": "ord-5d5de18e-7e6b-4b61-bd44-f73f684454ba",
+  "transitions": [
+   [
+    0.0,
+    "UNFULFILLED [UNFULFILLED@-]"
+   ]
+  ],
+  "lines": [
+   {
+    "part_id": "ACC-DEADLINE-98D6FD31",
+    "status": "UNFULFILLED",
+    "reason": "NO_ELIGIBLE_SELLER",
+    "seller": null,
+    "attempts": []
+   }
+  ],
+  "seller_reservations": {
+   "seller-1": 0,
+   "seller-2": 0,
+   "seller-3": 0,
+   "seller-4": 0,
+   "seller-5": 0
+  }
+ },
+ "ok": true,
+ "result": "unknown part, 1-per-seller stock for qty 5, 2 h deadline → UNFULFILLED (NO_ELIGIBLE_SELLER), 0 reservations",
+ "seconds": 25.3
+}

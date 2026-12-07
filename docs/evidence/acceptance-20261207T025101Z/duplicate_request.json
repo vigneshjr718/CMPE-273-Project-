@@ -1,0 +1,27 @@
+{
+ "check": "duplicate_request",
+ "purpose": null,
+ "same_key_same_body": {
+  "first": [
+   202,
+   "ord-fccd29df-e6c0-4e76-939e-3eb94d20804a"
+  ],
+  "second": [
+   202,
+   "ord-fccd29df-e6c0-4e76-939e-3eb94d20804a"
+  ]
+ },
+ "same_key_different_body": 409,
+ "orders_with_key": 1,
+ "outbox_events_for_order": 1,
+ "seller_reservations": {
+  "seller-1": 1,
+  "seller-2": 0,
+  "seller-3": 0,
+  "seller-4": 0,
+  "seller-5": 0
+ },
+ "ok": true,
+ "result": "same key → same order (1 row, 1 event, 1 reservation); different body → 409",
+ "seconds": 9.4
+}

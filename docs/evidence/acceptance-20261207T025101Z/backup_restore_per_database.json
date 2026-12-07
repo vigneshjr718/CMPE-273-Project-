@@ -1,0 +1,80 @@
+{
+ "check": "backup_restore_per_database",
+ "purpose": null,
+ "backup_dir": "/mnt/data/backups/20261207T030050Z",
+ "backup_log": [
+  "backup: coordinator_db (45659 bytes)",
+  "backup: order_db (12109 bytes)",
+  "backup: seller1_db (31734 bytes)",
+  "backup: seller2_db (28125 bytes)",
+  "backup: seller3_db (28523 bytes)",
+  "backup: seller4_db (27833 bytes)",
+  "backup: seller5_db (27376 bytes)",
+  "backup: tracker_db (38492 bytes)",
+  "backup: OK -> /mnt/data/backups/20261207T030050Z"
+ ],
+ "per_database": {
+  "coordinator_db": {
+   "tables": 9,
+   "rows_live": 277,
+   "rows_restored": 277,
+   "mismatched_tables": []
+  },
+  "order_db": {
+   "tables": 4,
+   "rows_live": 69,
+   "rows_restored": 69,
+   "mismatched_tables": []
+  },
+  "seller1_db": {
+   "tables": 4,
+   "rows_live": 133,
+   "rows_restored": 133,
+   "mismatched_tables": []
+  },
+  "seller2_db": {
+   "tables": 4,
+   "rows_live": 100,
+   "rows_restored": 100,
+   "mismatched_tables": []
+  },
+  "seller3_db": {
+   "tables": 4,
+   "rows_live": 105,
+   "rows_restored": 105,
+   "mismatched_tables": []
+  },
+  "seller4_db": {
+   "tables": 4,
+   "rows_live": 98,
+   "rows_restored": 98,
+   "mismatched_tables": []
+  },
+  "seller5_db": {
+   "tables": 4,
+   "rows_live": 95,
+   "rows_restored": 95,
+   "mismatched_tables": []
+  },
+  "tracker_db": {
+   "tables": 6,
+   "rows_live": 399,
+   "rows_restored": 399,
+   "mismatched_tables": []
+  }
+ },
+ "checksums": {
+  "globals.sql": "OK",
+  "coordinator_db.dump": "OK",
+  "order_db.dump": "OK",
+  "seller1_db.dump": "OK",
+  "seller2_db.dump": "OK",
+  "seller3_db.dump": "OK",
+  "seller4_db.dump": "OK",
+  "seller5_db.dump": "OK",
+  "tracker_db.dump": "OK"
+ },
+ "ok": true,
+ "result": "8 databases: coordinator_db 277, order_db 69, seller1_db 133, seller2_db 100, seller3_db 105, seller4_db 98, seller5_db 95, tracker_db 399 rows match",
+ "seconds": 64.6
+}

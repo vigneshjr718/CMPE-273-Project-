@@ -1,0 +1,51 @@
+{
+ "check": "normal_order",
+ "purpose": null,
+ "order_id": "ord-e7fd91cb-170f-4436-a610-765e3e32f036",
+ "part": "ACC-NORMAL-A7EADB42",
+ "transitions": [
+  [
+   0.0,
+   "HTTP 404"
+  ],
+  [
+   1.6,
+   "ACCEPTED [ACCEPTED@-]"
+  ],
+  [
+   2.6,
+   "PENDING [PENDING@-]"
+  ],
+  [
+   3.7,
+   "RESERVED [RESERVED@seller-1]"
+  ]
+ ],
+ "lines": [
+  {
+   "part_id": "ACC-NORMAL-A7EADB42",
+   "status": "RESERVED",
+   "reason": null,
+   "seller": "seller-1",
+   "attempts": [
+    "seller-1:RESERVED"
+   ]
+  }
+ ],
+ "order_service": {
+  "http": 200,
+  "status": "PROCESSING"
+ },
+ "seller1_stock_after": {
+  "part_id": "ACC-NORMAL-A7EADB42",
+  "description": "Demo part ACC-NORMAL-A7EADB42",
+  "total_quantity": 10,
+  "available_quantity": 8,
+  "reserved_quantity": 2,
+  "delivered_quantity": 0,
+  "unit_price_cents": 1000
+ },
+ "ok": true,
+ "result": "RESERVED at seller-1 in 3.7 s",
+ "seconds": 7.6
+}
