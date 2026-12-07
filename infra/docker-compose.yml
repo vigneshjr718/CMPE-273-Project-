@@ -180,6 +180,17 @@ services:
       ORDER_CREATED_TOPIC: order.created
       ORDER_KAFKA_ENABLED: "true"
       ORDER_TRACKER_BASE_URL: http://tracker:8004
+      # Customer sign-in (A, PR #28), from infra/.env. Off unless ORDER_AUTH_ENABLED=true.
+      # When on, A's settings require an exact public origin, an https Supabase URL and the
+      # publishable key; order-migrate loads the same settings, so a bad value stops the
+      # deploy before order starts. No provider secrets here: Supabase holds those.
+      ORDER_AUTH_ENABLED: ${ORDER_AUTH_ENABLED:-false}
+      ORDER_AUTH_PROVIDERS: ${ORDER_AUTH_PROVIDERS:-google}
+      ORDER_AUTH_PUBLIC_URL: ${ORDER_AUTH_PUBLIC_URL:-http://localhost}
+      ORDER_AUTH_ALLOW_INSECURE_HTTP: ${ORDER_AUTH_ALLOW_INSECURE_HTTP:-false}
+      ORDER_AUTH_SESSION_SECONDS: ${ORDER_AUTH_SESSION_SECONDS:-3600}
+      ORDER_SUPABASE_URL: ${ORDER_SUPABASE_URL:-}
+      ORDER_SUPABASE_PUBLISHABLE_KEY: ${ORDER_SUPABASE_PUBLISHABLE_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

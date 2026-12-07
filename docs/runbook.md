@@ -28,6 +28,16 @@ lives. Never paste its contents into chat, issues or git.
   override).
 - **Published:** only the Caddy `proxy` on port 80 (routes in `infra/proxy/Caddyfile`). The
   firewall also allows 443 (for TLS later) and SSH. Seller `/admin/*` has no proxy route.
+  - Every public path goes to the order service.
+  - `/api/status/*` passes the order service's ownership check before being forwarded to the
+    tracker. The tracker is not reached directly.
+  - `/auth/*` is customer sign-in. Caddy leaves it out of its access log, so login codes are
+    never logged.
+- **Customer sign-in** (Google via Supabase) is controlled by `ORDER_AUTH_*` and
+  `ORDER_SUPABASE_*` in `infra/.env` and is off by default (see `infra/.env.example`).
+  - When it is on, `deploy.sh` refuses to start unless the public origin, the https Supabase URL
+    and the publishable key are set.
+  - The session cookie is not `Secure` over plain HTTP. HTTP login is a demo limitation.
 - **Internal only:** Postgres 5432 and Kafka 9092 on the `partstream` network. Services: order
   8001 (+ one-shot `order-migrate`), coordinator 8002, tracker 8004, sellers 8101-8105.
 - **Coordinator (B) = one image, five processes:** `coordinator-migrate` (one-shot Alembic, after
@@ -55,6 +65,8 @@ DEPLOY_BRANCH=main infra/cloud/deploy.sh tracker   # switch branches (e.g. after
 ```
 The default deploys proxy, order, coordinator, coordinator-intake, coordinator-relay,
 coordinator-worker, seller-1..5 and tracker.
+Each deploy recreates the proxy, so Caddy loads the checked-out `infra/proxy/Caddyfile`. Caddy
+reads that file only at start. Expect a few seconds without port 80.
 Internal health checks (the ports are not published, so run them inside the network):
 ```bash
 $C exec tracker python -c "import urllib.request as u; print(u.urlopen('http://localhost:8004/ready').read().decode())"

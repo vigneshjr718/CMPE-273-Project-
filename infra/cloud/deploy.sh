@@ -110,6 +110,22 @@ if grep -qE '^[A-Z_]+_DATABASE_URL=' infra/.env; then
   echo "deploy: WARNING: *_DATABASE_URL lines in infra/.env are ignored; compose builds the URLs" \
        "from *_DB_PASSWORD. Remove them to avoid confusion." >&2
 fi
+# Customer sign-in: when on, A's settings refuse to start without these, so fail here with a
+# clear message instead of a crash-looping order-migrate. Values are never printed.
+env_val() { grep -E "^$1=" infra/.env | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r'; }
+if [[ "$(env_val ORDER_AUTH_ENABLED | tr 'A-Z' 'a-z')" == "true" ]]; then
+  pub="$(env_val ORDER_AUTH_PUBLIC_URL)"; supa="$(env_val ORDER_SUPABASE_URL)"
+  [[ "$pub" =~ ^https?://[^/]+/?$ ]] || die "ORDER_AUTH_PUBLIC_URL must be the public origin, e.g. http://<STATIC_IP>"
+  if [[ "$pub" == http://* && ! "$pub" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?/?$ \
+        && "$(env_val ORDER_AUTH_ALLOW_INSECURE_HTTP | tr 'A-Z' 'a-z')" != "true" ]]; then
+    die "auth over plain HTTP needs ORDER_AUTH_ALLOW_INSECURE_HTTP=true in infra/.env"
+  fi
+  [[ "$supa" =~ ^https://[^/]+/?$ ]] || die "ORDER_SUPABASE_URL must be https://<project>.supabase.co"
+  [[ -n "$(env_val ORDER_SUPABASE_PUBLISHABLE_KEY)" ]] || die "ORDER_SUPABASE_PUBLISHABLE_KEY is empty"
+  echo "deploy: customer sign-in ON for $pub"
+else
+  echo "deploy: customer sign-in off (ORDER_AUTH_ENABLED is not true)"
+fi
 if [[ "${SKIP_DATA_DISK_CHECK:-0}" != "1" ]]; then
   mountpoint -q /mnt/data || die "/mnt/data is not mounted (did the LUKS unlock fail?)"
   root_dir="$(docker info --format '{{.DockerRootDir}}')"
@@ -139,6 +155,12 @@ if ! "${COMPOSE[@]}" up -d --build --wait --remove-orphans "$@"; then
   echo "deploy: ERROR: startup failed. db-init / kafka-init output:" >&2
   "${COMPOSE[@]}" logs --no-log-prefix --tail=20 db-init kafka-init >&2 || true
   exit 1
+fi
+# Caddy reads infra/proxy/Caddyfile only at start (its admin API is off, so no reload), and
+# compose does not recreate the proxy when only the bind-mounted file changes. Recreate it so
+# the routes always match the checked-out Caddyfile (a few seconds without the public port).
+if [[ " $* " == *" proxy "* ]]; then
+  "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait proxy || die "proxy did not come back healthy"
 fi
 "${COMPOSE[@]}" ps
 echo "deploy: done"
