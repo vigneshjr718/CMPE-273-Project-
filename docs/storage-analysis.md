@@ -275,7 +275,9 @@ From the acceptance run, verified locally and on the VM
 - A worker killed with SIGKILL during quoting resumes the order with exactly one seller
   reservation.
 - After a VM reboot the disk unlocks and mounts, and Docker starts the stack
-  (`restart: unless-stopped`). See the runbook "Reboot test".
+  (`restart: unless-stopped`).
+  - VM (2026-12-07): verified. All 14 services came back with no manual steps, and the
+    health-checked ones were healthy within about 1 minute. See the runbook "Reboot test".
 
 ### 2.8 Limitations
 

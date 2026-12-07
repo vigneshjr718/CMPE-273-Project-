@@ -93,7 +93,17 @@ fault() {  # fault <seller-N> <port> '<json>'   e.g. fault seller-3 8103 '{"endp
 Clear with the same request using `method='DELETE'` and no body. Endpoints and options are in
 `services/seller/README.md` ("Fault injection").
 
-## Reboot test (do before Dec 7, and after any VM change)
+## Reboot test (after any VM change)
+
+**Done 2026-12-07** (main at e3f2cce):
+- The VM was rebooted at 2026-12-07 03:56:04 UTC (`uptime -s`).
+- The LUKS data disk unlocked and mounted automatically: `partstream_data` crypt on `/mnt/data`.
+- All 14 services came back with no manual steps. Every service with a health check was
+  healthy within about 1 minute.
+- `coordinator-intake` and `coordinator-relay` restarted once, about 2 minutes later, then
+  stayed up. `restart: unless-stopped` handled it.
+
+Repeat the test after any change to the VM, disk or Compose file.
 
 ```bash
 sudo reboot
