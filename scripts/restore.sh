@@ -9,8 +9,12 @@
 # globals.sql are recreated/updated (existing roles keep working; passwords are set to the
 # backed-up values).
 #
-# Stop the application services first; the script refuses while any of them is running:
-#   docker compose -f infra/docker-compose.yml --profile apps stop
+# Stop the services that use the restored databases first; the script refuses while any of
+# them is running (other services may keep running):
+#   order_db -> order               coordinator_db -> coordinator, coordinator-intake,
+#   tracker_db -> tracker                             coordinator-worker, coordinator-relay
+#   sellerN_db -> seller-N          any other database -> every application service
+#   e.g. docker compose -f infra/docker-compose.yml --profile apps stop tracker
 #
 # --replay-tracker  after restoring tracker_db, rewind the tracker's Kafka consumer group to
 #                   the earliest offset. The restored DB is older than the committed offsets,
@@ -52,9 +56,25 @@ done
 
 (cd "$SRC" && sha256sum --quiet -c SHA256SUMS) || die "checksum mismatch in $SRC"
 
+# Services that hold connections to a database (they must be stopped while it is replaced).
+users_of() {
+  case "$1" in
+    order_db)       echo "order order-migrate" ;;
+    coordinator_db) echo "coordinator coordinator-intake coordinator-worker coordinator-relay coordinator-migrate" ;;
+    tracker_db)     echo "tracker" ;;
+    seller[1-5]_db) echo "seller-${1:6:1}" ;;
+    *)              echo "*" ;;
+  esac
+}
 running="$("${COMPOSE[@]}" --profile apps ps --status running --services)"
-for svc in $running; do
-  [[ " $INFRA_SERVICES " == *" $svc "* ]] || die "application service '$svc' is running; stop the apps first"
+for db in $DATABASES; do
+  users="$(users_of "$db")"
+  for svc in $running; do
+    [[ " $INFRA_SERVICES " == *" $svc "* ]] && continue
+    if [[ "$users" == "*" || " $users " == *" $svc "* ]]; then
+      die "'$svc' is running and uses $db; stop it first ($( [[ $users == "*" ]] && echo "all apps" || echo "$users"))"
+    fi
+  done
 done
 
 pg() { "${COMPOSE[@]}" exec -T postgres "$@"; }
