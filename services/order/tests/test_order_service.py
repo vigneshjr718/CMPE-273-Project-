@@ -123,3 +123,23 @@ async def test_validation_and_health(app):
                 json=body(),
             )
             assert missing_key.status_code == 400
+
+
+async def test_multi_part_customer_order_preserves_each_line_and_replays(app):
+    request_body = body()
+    request_body["lines"][0]["part_id"] = "PART-0002"
+    request_body["lines"].append({
+        "part_id": "PART-0003", "quantity": 2,
+        "needed_by": (datetime.now(timezone.utc) + timedelta(days=8)).isoformat(),
+    })
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            first = await client.post("/orders", json=request_body, headers={"Idempotency-Key": "web-multi-line"})
+            replay = await client.post("/orders", json=request_body, headers={"Idempotency-Key": "web-multi-line"})
+    assert first.status_code == replay.status_code == 202
+    # SQLite may deserialize created_at without its UTC suffix; compare business identity.
+    assert first.json()["order_id"] == replay.json()["order_id"]
+    assert first.json()["lines"] == replay.json()["lines"]
+    lines = first.json()["lines"]
+    assert [(line["part_id"], line["quantity"]) for line in lines] == [("PART-0002",1),("PART-0003",2)]
+    assert len({line["line_id"] for line in lines}) == 2

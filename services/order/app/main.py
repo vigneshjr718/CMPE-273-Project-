@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -68,6 +69,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="PartStream Order Service",
         version="1.0.0",
         lifespan=lifespan,
+    )
+    # Public catalog and UI assets only; APIs keep their existing routes/contracts.
+    app.mount(
+        "/assets",
+        StaticFiles(directory=Path(__file__).parents[1] / "web"),
+        name="customer-assets",
     )
 
     @app.get("/health")

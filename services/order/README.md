@@ -28,6 +28,18 @@ uvicorn app.main:app --host 0.0.0.0 --port 8001
 
 The API is documented at `/docs`. The customer page is `/`.
 
+## Customer interface ownership
+
+Vignesh owns the Order Service and supplied the initial form/lookup UI. Wendy's
+expanded contribution adds public catalog browsing, a multi-part order builder
+and readable tracking under `web/`, using the same API contracts. `/assets/*`
+serves those public static files. The Dockerfile already copies `web/`.
+
+Authentication has a separate, unassigned owner. The current API accepts orders
+without authentication; a sign-in screen or verified identity is not simulated.
+See [Customer UI handoff](../../docs/CUSTOMER_UI_HANDOFF.md) for that boundary,
+catalog provenance, tests and local Compose verification.
+
 ## API examples
 
 ```bash

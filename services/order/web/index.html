@@ -1,425 +1,358 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  >
-  <title>PartStream</title>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore repair parts, build one order, and follow progress across five sellers with PartStream."
+    />
+    <title>PartStream — Parts that keep you moving</title>
+    <link rel="stylesheet" href="/assets/styles.css?v=1" />
+    <script src="/assets/model.js?v=1" defer></script>
+    <script src="/assets/app.js?v=1" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#catalog">Skip to parts</a>
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="#home" aria-label="PartStream home"
+          ><span class="brand-mark" aria-hidden="true">p<span>↗</span></span
+          >PartStream<span class="brand-dot">.</span></a
+        >
+        <nav aria-label="Main navigation">
+          <a href="#catalog">Explore parts</a
+          ><a href="#how-it-works">How it works</a
+          ><a href="#tracking">Track an order</a>
+        </nav>
+        <a class="order-link" href="#order-builder"
+          >Your order <span id="cart-count">0</span></a
+        >
+      </div>
+    </header>
 
-  <style>
-    body {
-      font-family: system-ui, sans-serif;
-      max-width: 850px;
-      margin: 40px auto;
-      padding: 0 20px;
-      color: #172033;
-    }
+    <main>
+      <section class="hero" id="home">
+        <div class="wrap hero-grid">
+          <div>
+            <p class="eyebrow">
+              <span class="tiny-dot"></span> ONE ORDER. FIVE SELLERS.
+            </p>
+            <h1>
+              The right parts.<br />One less<br /><span>thing to chase.</span>
+            </h1>
+            <p class="hero-copy">
+              Build your repair-parts list. We’ll find eligible sellers,
+              coordinate reservations, and keep you in the loop.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#catalog"
+                >Explore the catalog <span aria-hidden="true">↗</span></a
+              ><a class="text-link" href="#tracking"
+                >Already ordered? Track it <span aria-hidden="true">→</span></a
+              >
+            </div>
+            <div class="hero-notes">
+              <span><span aria-hidden="true">✓</span> Browse freely</span
+              ><span
+                ><span aria-hidden="true">✓</span> Set your own deadlines</span
+              ><span><span aria-hidden="true">✓</span> One tracking ID</span>
+            </div>
+          </div>
+          <div
+            class="hero-visual"
+            aria-label="Illustration of one order coordinated across multiple sellers"
+            role="img"
+          >
+            <div class="visual-grid"></div>
+            <span class="visual-caption">LESS CHASING. MORE FIXING.</span>
+            <div class="part-orbit orbit-one"></div>
+            <div class="part-orbit orbit-two"></div>
+            <svg class="gear-art" viewBox="0 0 340 340" aria-hidden="true">
+              <defs>
+                <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+                  <stop stop-color="#faf6ed" />
+                  <stop offset=".45" stop-color="#cfcdc5" />
+                  <stop offset="1" stop-color="#8a938f" />
+                </linearGradient>
+              </defs>
+              <g fill="url(#metal)" stroke="#8d9691" stroke-width="2">
+                <path
+                  d="M144 28h52l7 37 23 10 32-21 37 37-21 32 10 23 37 7v52l-37 7-10 23 21 32-37 37-32-21-23 10-7 37h-52l-7-37-23-10-32 21-37-37 21-32-10-23-37-7v-52l37-7 10-23-21-32 37-37 32 21 23-10z"
+                />
+                <circle cx="170" cy="179" r="88" fill="#a7afaa" />
+                <circle cx="170" cy="179" r="65" fill="#dfe1d8" />
+                <circle cx="170" cy="179" r="43" fill="#23493d" />
+              </g>
+              <path
+                d="M140 113a73 73 0 0 1 91 87"
+                fill="none"
+                stroke="#fff"
+                stroke-opacity=".6"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <div class="float-card seller-card">
+              <span class="mini-icon" aria-hidden="true">↗</span>
+              <div>
+                <strong>More options, less legwork</strong
+                ><small>Five sellers. One coordinated order.</small>
+              </div>
+            </div>
+            <div class="float-card progress-card">
+              <span class="check-ring" aria-hidden="true">✓</span>
+              <div>
+                <strong>Know where things stand</strong
+                ><small>From acceptance to delivery.</small>
+              </div>
+            </div>
+            <span class="visual-foot"
+              >ILLUSTRATION · AVAILABILITY CHECKED AFTER SUBMISSION</span
+            >
+          </div>
+        </div>
+      </section>
 
-    h1 {
-      font-size: 42px;
-    }
+      <section
+        class="value-strip"
+        id="how-it-works"
+        aria-label="How PartStream works"
+      >
+        <div class="wrap value-grid">
+          <div>
+            <span class="step-number">01</span>
+            <div>
+              <h2>Build your list</h2>
+              <p>Choose parts, quantities, and deadlines.</p>
+            </div>
+          </div>
+          <div>
+            <span class="step-number">02</span>
+            <div>
+              <h2>We coordinate</h2>
+              <p>Eligible sellers are matched automatically.</p>
+            </div>
+          </div>
+          <div>
+            <span class="step-number">03</span>
+            <div>
+              <h2>Follow every part</h2>
+              <p>One view for reservations and delivery.</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    form,
-    section {
-      padding: 22px;
-      border: 1px solid #d8deea;
-      border-radius: 14px;
-      margin: 20px 0;
-    }
+      <section
+        class="section wrap"
+        id="catalog"
+        aria-labelledby="catalog-title"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">FIND YOUR NEXT FIX</p>
+            <h2 id="catalog-title">Good repairs start here<span>.</span></h2>
+          </div>
+          <p class="section-aside">
+            Explore parts for your next repair.<br />Seller stock and delivery
+            are checked after submission.
+          </p>
+        </div>
+        <div class="catalog-toolbar">
+          <label class="search-field"
+            ><span aria-hidden="true">⌕</span
+            ><span class="sr-only">Search parts by name or ID</span
+            ><input
+              id="catalog-search"
+              type="search"
+              placeholder="Search a part, like bearing, filter, or PART-0002"
+              autocomplete="off" /></label
+          ><label class="category-select"
+            ><span class="sr-only">Part category</span
+            ><select id="catalog-category">
+              <option value="all">All categories</option>
+            </select></label
+          >
+        </div>
+        <div class="catalog-meta">
+          <p id="catalog-count" role="status">Loading parts…</p>
+          <span>Sample catalog · no vehicle-fitment guarantee</span>
+        </div>
+        <div class="product-grid" id="product-grid" aria-busy="true"></div>
+        <div class="load-more">
+          <button
+            class="button button-secondary"
+            type="button"
+            id="load-more-parts"
+            hidden
+          >
+            Show more parts <span aria-hidden="true">↓</span>
+          </button>
+        </div>
+        <div class="empty-state" id="catalog-empty" hidden>
+          <h3>No matching parts</h3>
+          <p>Try a different name or part ID, or choose another category.</p>
+          <button
+            class="button button-secondary"
+            type="button"
+            id="reset-search"
+          >
+            Clear filters
+          </button>
+        </div>
+        <div class="notice notice-error" id="catalog-error" hidden>
+          <p>
+            We couldn’t load the catalog. Your current order is still available
+            below.
+          </p>
+          <button
+            class="button button-secondary"
+            type="button"
+            id="reload-catalog"
+          >
+            Try again
+          </button>
+        </div>
+      </section>
 
-    label {
-      display: block;
-      margin: 10px 0 4px;
-    }
+      <section
+        class="order-section"
+        id="order-builder"
+        aria-labelledby="order-title"
+      >
+        <div class="wrap">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">YOUR PARTS, YOUR TIMELINE</p>
+              <h2 id="order-title">Let’s get it moving<span>.</span></h2>
+            </div>
+            <p class="section-aside">
+              Different parts can come from different sellers.<br />We
+              prioritize eligible delivery estimates.
+            </p>
+          </div>
+          <div class="checkout-grid">
+            <div>
+              <div id="cart-empty" class="cart-empty">
+                <span class="empty-bag" aria-hidden="true">＋</span>
+                <h3>Your next repair starts with a part</h3>
+                <p>Add something from the catalog to build your order.</p>
+                <a class="button button-secondary" href="#catalog"
+                  >Browse parts <span aria-hidden="true">↗</span></a
+                >
+              </div>
+              <form id="order-form" novalidate hidden>
+                <div class="cart-lines" id="cart-lines"></div>
+                <a class="text-link add-more" href="#catalog"
+                  >＋ Add another part</a
+                >
+                <div
+                  class="notice notice-error"
+                  id="checkout-error"
+                  role="alert"
+                  hidden
+                ></div>
+                <button
+                  class="button button-primary submit-order"
+                  id="submit-order"
+                  type="submit"
+                >
+                  Submit order <span aria-hidden="true">↗</span>
+                </button>
+                <p class="form-note">
+                  Submission requests a reservation. Seller availability and
+                  delivery must still be confirmed.
+                </p>
+              </form>
+            </div>
+            <aside class="order-summary" aria-labelledby="summary-title">
+              <span class="summary-label">ALL TOGETHER NOW</span>
+              <h3 id="summary-title">One list. Less back-and-forth.</h3>
+              <dl>
+                <div>
+                  <dt>Different parts</dt>
+                  <dd id="summary-lines">0</dd>
+                </div>
+                <div>
+                  <dt>Total units</dt>
+                  <dd id="summary-units">0</dd>
+                </div>
+                <div>
+                  <dt>Seller selection</dt>
+                  <dd>Automatic</dd>
+                </div>
+              </dl>
+              <div class="summary-rule"></div>
+              <p>
+                <strong>Timing comes first.</strong> We compare seller quotes
+                against each part’s quantity and deadline, prioritizing the
+                earliest eligible delivery.
+              </p>
+              <p class="summary-small">
+                Browsing doesn’t reserve stock. Final seller assignments appear
+                in tracking after submission.
+              </p>
+            </aside>
+          </div>
+        </div>
+      </section>
 
-    input,
-    button {
-      padding: 11px;
-      border-radius: 8px;
-      border: 1px solid #aeb8c8;
-      font-size: 16px;
-    }
-
-    input {
-      width: 95%;
-    }
-
-    button {
-      background: #2256d8;
-      color: white;
-      cursor: pointer;
-      margin-top: 14px;
-    }
-
-    button:disabled {
-      background: #8b96aa;
-      cursor: wait;
-    }
-
-    .muted {
-      color: #65718a;
-    }
-
-    #result {
-      white-space: pre-wrap;
-      margin-top: 18px;
-    }
-  </style>
-</head>
-
-<body>
-  <h1>PartStream</h1>
-
-  <p class="muted">
-    Submit a repair-parts order and receive a durable tracking ID.
-    Seller processing continues after acceptance.
-  </p>
-
-  <form id="order-form">
-    <h2>Submit sample order</h2>
-
-    <label for="part">Part ID</label>
-    <input
-      id="part"
-      value="front-bumper"
-      required
+      <section
+        class="section wrap tracking-section"
+        id="tracking"
+        aria-labelledby="tracking-title"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">NO MORE GUESSWORK</p>
+            <h2 id="tracking-title" tabindex="-1">
+              Follow your order<span>.</span>
+            </h2>
+          </div>
+          <p class="section-aside">
+            The latest confirmed progress, part by part.<br />Dates are shown in
+            your local time zone.
+          </p>
+        </div>
+        <form id="tracking-form" class="tracking-form">
+          <label for="tracking-id" class="sr-only">Order tracking ID</label
+          ><input
+            id="tracking-id"
+            placeholder="Paste your order ID, starting with ord-"
+            required
+            autocomplete="off"
+            spellcheck="false"
+          /><button class="button button-primary" type="submit">
+            Track order <span aria-hidden="true">→</span>
+          </button>
+        </form>
+        <div id="recent-orders" class="recent-orders"></div>
+        <div class="notice" id="tracking-notice" role="status" hidden></div>
+        <div id="order-result" aria-busy="false">
+          <div class="tracking-empty">
+            <span aria-hidden="true">↗</span>
+            <p>Your order’s journey will appear here.</p>
+            <small>Paste a tracking ID above, or submit a new order.</small>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap footer-inner">
+        <a class="brand" href="#home"
+          >PartStream<span class="brand-dot">.</span></a
+        >
+        <p>Keep repairs moving.</p>
+        <span>CMPE 273 · Team project · Simulated sellers</span>
+      </div>
+    </footer>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <noscript
+      ><div class="notice">
+        JavaScript is required to browse the catalog, submit orders, and view
+        tracking.
+      </div></noscript
     >
-
-    <label for="quantity">Quantity</label>
-    <input
-      id="quantity"
-      type="number"
-      min="1"
-      value="1"
-      required
-    >
-
-    <label for="needed-by">Needed by</label>
-    <input
-      id="needed-by"
-      type="datetime-local"
-      required
-    >
-
-    <button id="submit-button" type="submit">
-      Accept order
-    </button>
-  </form>
-
-  <section>
-    <h2>Order status</h2>
-
-    <input
-      id="lookup"
-      placeholder="ord-..."
-    >
-
-    <button id="lookup-button" type="button">
-      Check status
-    </button>
-
-    <div id="result"></div>
-  </section>
-
-  <script>
-   const API_PREFIX = "/api";
-const STATUS_POLL_INTERVAL_MS = 2500;
-const PENDING_SUBMISSION_KEY = "partstream.pendingSubmission";
-
-let pollGeneration = 0;
-let activePollController = null;
-
-const dateInput = document.querySelector("#needed-by");
-const orderForm = document.querySelector("#order-form");
-const lookupInput = document.querySelector("#lookup");
-const lookupButton = document.querySelector("#lookup-button");
-const submitButton = document.querySelector("#submit-button");
-const result = document.querySelector("#result");
-
-dateInput.value = new Date(
-  Date.now() + 7 * 24 * 60 * 60 * 1000
-).toISOString().slice(0, 16);
-
-function showResult(message) {
-  result.textContent = message;
-}
-
-function showJson(value) {
-  result.textContent = JSON.stringify(value, null, 2);
-}
-
-function createIdempotencyKey() {
-  const cryptoObject = window.crypto;
-
-  if (
-    cryptoObject &&
-    typeof cryptoObject.randomUUID === "function"
-  ) {
-    return `web-${cryptoObject.randomUUID()}`;
-  }
-
-  if (
-    cryptoObject &&
-    typeof cryptoObject.getRandomValues === "function"
-  ) {
-    const bytes = new Uint8Array(16);
-    cryptoObject.getRandomValues(bytes);
-
-    const randomText = Array.from(bytes)
-      .map((value) => value.toString(16).padStart(2, "0"))
-      .join("");
-
-    return `web-${Date.now()}-${randomText}`;
-  }
-
-  return `web-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2)}-${Math.random()
-    .toString(36)
-    .slice(2)}`;
-}
-
-function getRequestBody() {
-  return {
-    lines: [
-      {
-        part_id: document.querySelector("#part").value,
-        quantity: Number(
-          document.querySelector("#quantity").value
-        ),
-        needed_by: new Date(
-          dateInput.value
-        ).toISOString(),
-      },
-    ],
-  };
-}
-
-function requestFingerprint(requestBody) {
-  return JSON.stringify(requestBody);
-}
-
-function getOrCreatePendingSubmission(requestBody) {
-  const fingerprint = requestFingerprint(requestBody);
-
-  try {
-    const stored = sessionStorage.getItem(
-      PENDING_SUBMISSION_KEY
-    );
-
-    if (stored) {
-      const parsed = JSON.parse(stored);
-
-      if (parsed.fingerprint === fingerprint) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Continue by creating a new key.
-  }
-
-  const submission = {
-    fingerprint,
-    idempotencyKey: createIdempotencyKey(),
-  };
-
-  try {
-    sessionStorage.setItem(
-      PENDING_SUBMISSION_KEY,
-      JSON.stringify(submission)
-    );
-  } catch {
-    // The in-memory submission still protects retries in this page.
-  }
-
-  return submission;
-}
-
-function clearPendingSubmission() {
-  try {
-    sessionStorage.removeItem(PENDING_SUBMISSION_KEY);
-  } catch {
-    // Nothing else is required if storage is unavailable.
-  }
-}
-
-async function getOrderStatus(orderId, signal) {
-  const response = await fetch(
-    `${API_PREFIX}/status/orders/${encodeURIComponent(orderId)}`,
-    {
-      signal,
-      cache: "no-store",
-      headers: {
-        "Cache-Control": "no-cache",
-      },
-    }
-  );
-
-  let data = {};
-
-  try {
-    data = await response.json();
-  } catch {
-    data = {};
-  }
-
-  return {
-    response,
-    data,
-  };
-}
-
-function waitBeforeRetry(signal) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      resolve,
-      STATUS_POLL_INTERVAL_MS
-    );
-
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(new DOMException("Polling cancelled", "AbortError"));
-      },
-      { once: true }
-    );
-  });
-}
-
-async function pollStatus(orderId) {
-  const currentGeneration = ++pollGeneration;
-
-  if (activePollController) {
-    activePollController.abort();
-  }
-
-  const controller = new AbortController();
-  activePollController = controller;
-
-  showResult(
-    `Order ${orderId} was accepted. Checking tracker status...`
-  );
-
-  while (currentGeneration === pollGeneration) {
-    try {
-      const { response, data } = await getOrderStatus(
-        orderId,
-        controller.signal
-      );
-
-      if (currentGeneration !== pollGeneration) {
-        return;
-      }
-
-      if (response.status === 404) {
-        showResult(
-          `Order ${orderId} was accepted and is still being processed.`
-        );
-      } else if (response.status === 503) {
-        showResult(
-          "The status service is temporarily unavailable. Retrying..."
-        );
-      } else if (response.ok) {
-        showJson(data);
-
-        if (
-          data.flags &&
-          data.flags.terminal === true
-        ) {
-          return;
-        }
-      } else {
-        showResult(
-          data.message ||
-          "Unable to retrieve order status."
-        );
-        return;
-      }
-
-      await waitBeforeRetry(controller.signal);
-    } catch (error) {
-      if (error.name === "AbortError") {
-        return;
-      }
-
-      if (currentGeneration !== pollGeneration) {
-        return;
-      }
-
-      showResult(
-        "Unable to reach the status service. Retrying..."
-      );
-
-      try {
-        await waitBeforeRetry(controller.signal);
-      } catch {
-        return;
-      }
-    }
-  }
-}
-
-orderForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  submitButton.disabled = true;
-
-  const requestBody = getRequestBody();
-  const submission = getOrCreatePendingSubmission(
-    requestBody
-  );
-
-  showResult("Submitting order...");
-
-  try {
-    const response = await fetch(
-      `${API_PREFIX}/orders`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": submission.idempotencyKey,
-        },
-        body: JSON.stringify(requestBody),
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      showJson(data);
-      return;
-    }
-
-    // Only clear the key after a successful response.
-    // If the response is lost, retrying reuses the same key.
-    clearPendingSubmission();
-
-    lookupInput.value = data.order_id;
-    await pollStatus(data.order_id);
-  } catch {
-    showResult(
-      "The request may have been accepted, but the response was lost. " +
-      "Press Accept order again to safely retry."
-    );
-  } finally {
-    submitButton.disabled = false;
-  }
-});
-
-lookupButton.addEventListener("click", async () => {
-  const orderId = lookupInput.value.trim();
-
-  if (!orderId) {
-    showResult("Enter an order ID first.");
-    return;
-  }
-
-  await pollStatus(orderId);
-});
-  </script>
-</body>
+  </body>
 </html>

@@ -1,0 +1,211 @@
+{
+  "catalog_version": 1,
+  "seed_base": 20261124,
+  "parts": [
+    {
+      "part_id": "PART-0001",
+      "name": "Hex Bolt",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0002",
+      "name": "Hex Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0003",
+      "name": "Hex Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0004",
+      "name": "24V Filter",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0005",
+      "name": "M6 Bearing",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0006",
+      "name": "Heavy-duty Hose",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0007",
+      "name": "Sealed Coupling",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0008",
+      "name": "Brass Gasket",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0009",
+      "name": "Sealed Relay",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0010",
+      "name": "Hex Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0011",
+      "name": "High-temp Filter",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0012",
+      "name": "24V Relay",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0013",
+      "name": "High-temp Sensor",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0014",
+      "name": "High-temp Bolt",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0015",
+      "name": "M6 Sensor",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0016",
+      "name": "Brass Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0017",
+      "name": "Heavy-duty Seal",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0018",
+      "name": "24V Gear",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0019",
+      "name": "High-temp Pump",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0020",
+      "name": "M8 Pump",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0021",
+      "name": "Micro Pump",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0022",
+      "name": "M8 Gear",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0023",
+      "name": "24V Gear",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0024",
+      "name": "Heavy-duty Valve",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0025",
+      "name": "M6 Clamp",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0026",
+      "name": "Micro Valve",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0027",
+      "name": "Heavy-duty Pump",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0028",
+      "name": "High-temp Clamp",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0029",
+      "name": "Hex Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0030",
+      "name": "High-temp Bearing",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0031",
+      "name": "Micro Seal",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0032",
+      "name": "Sealed Spring",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0033",
+      "name": "M8 Bolt",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0034",
+      "name": "Hex Relay",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0035",
+      "name": "Micro Gasket",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0036",
+      "name": "M6 Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0037",
+      "name": "M6 Spring",
+      "category": "Mechanical"
+    },
+    {
+      "part_id": "PART-0038",
+      "name": "Brass Clamp",
+      "category": "Hardware"
+    },
+    {
+      "part_id": "PART-0039",
+      "name": "Steel Seal",
+      "category": "Filters & seals"
+    },
+    {
+      "part_id": "PART-0040",
+      "name": "Steel Fuse",
+      "category": "Electrical"
+    },
+    {
+      "part_id": "PART-0999",
+      "name": "Last-unit demo part",
+      "category": "Demo parts"
+    }
+  ]
+}
