@@ -1,12 +1,15 @@
 (function () {
   "use strict";
   const M = window.PartStreamModel;
+  const Auth = window.PartStreamAuth;
   const $ = (id) => document.getElementById(id);
   const esc = M.escapeHtml;
   let catalog = [];
   let visibleLimit = 12;
   let cart = [];
   let recent = [];
+  let recentKey = null;
+  let accountId;
   let submitting = false;
   let activeOrder = null;
   let lastRendered = "";
@@ -178,7 +181,7 @@
       { id, at: new Date().toISOString() },
       ...recent.filter((o) => o.id !== id),
     ].slice(0, 5);
-    write("partstream.recent.v1", recent);
+    if (recentKey) write(recentKey, recent);
     renderRecent();
   }
   function renderRecent() {
@@ -269,6 +272,10 @@
           : "Automatic updates paused — select Track order to refresh";
   }
   const tracker = new M.Tracker({
+    onAuthRequired: () => {
+      clearTracking();
+      void Auth.refresh().then(() => Auth.show("Sign in again to view your order.")).catch(() => notice("Sign-in is temporarily unavailable."));
+    },
     onData: (data) => {
       renderOrder(data);
       $("order-result").setAttribute("aria-busy", "false");
@@ -280,7 +287,10 @@
       renderLiveLabel();
     },
   });
-  function startTracking(id, knownAccepted = false) {
+  async function startTracking(id, knownAccepted = false) {
+    try {
+      if (!(await Auth.requireLogin("Sign in to view your order."))) return;
+    } catch (error) { notice(error.message); return; }
     if (!M.ORDER_ID.test(id)) {
       notice(
         "Enter a valid tracking ID using letters, numbers, dots, colons, underscores, or hyphens (up to 128 characters).",
@@ -317,6 +327,14 @@
       $("checkout-error").hidden = false;
       return;
     }
+    try {
+      if (!(await Auth.requireLogin("Sign in to submit your parts list. Your cart is saved."))) return;
+    } catch (error) {
+      $("checkout-error").textContent = error.message;
+      $("checkout-error").hidden = false;
+      return;
+    }
+    if (submitting) return;
     const key = submissions.get(body);
     submitting = true;
     $("submit-order").disabled = true;
@@ -327,10 +345,14 @@
       // No client-only sign-in state or pretend authentication is used.
       const { response, data } = await M.requestJson("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key, ...Auth.headers() },
         body: JSON.stringify(body),
       });
       if (!response.ok) {
+        if (response.status === 401) {
+          await Auth.refresh();
+          Auth.show("Sign in again to submit this order. Your cart is saved.");
+        }
         const detail = Array.isArray(data?.detail)
           ? data.detail.map((d) => d.msg).join("; ")
           : data?.detail;
@@ -380,10 +402,35 @@
         )
         .slice(0, 100)
     : [];
-  const savedRecent = read("partstream.recent.v1", []);
-  recent = Array.isArray(savedRecent)
-    ? savedRecent.filter((o) => M.ORDER_ID.test(o?.id || "")).slice(0, 5)
-    : [];
+  function clearTracking() {
+    tracker.stop(); activeOrder = null; lastRendered = ""; trackingLive = false;
+    $("tracking-id").value = "";
+    $("order-result").setAttribute("aria-busy", "false");
+    $("order-result").innerHTML = '<div class="tracking-empty"><p>Your order’s journey will appear here.</p><small>Track an order submitted by your account.</small></div>';
+    notice("");
+  }
+  window.addEventListener("partstream-auth", (event) => {
+    const data = event.detail;
+    const nextAccount = data.enabled === false ? "legacy" : data.user?.id || null;
+    if (nextAccount !== accountId) {
+      accountId = nextAccount;
+      clearTracking();
+      recentKey = nextAccount === "legacy" ? "partstream.recent.v1" : nextAccount ? `partstream.recent.user.${nextAccount}` : null;
+      const saved = recentKey ? read(recentKey, []) : [];
+      recent = Array.isArray(saved) ? saved.filter((o) => M.ORDER_ID.test(o?.id || "")).slice(0, 5) : [];
+      renderRecent();
+    }
+  });
+  const authResult = new URLSearchParams(window.location.search).get("auth");
+  if (authResult) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("auth");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    Auth.ready.then(() => {
+      if (authResult === "success" && Auth.user) toast("You’re signed in. Review your parts list and submit when ready.");
+      else Auth.show("Sign-in wasn’t completed. Please try again. Your cart is saved.");
+    }).catch(() => Auth.show("Sign-in is temporarily unavailable. Your cart is saved."));
+  }
   $("catalog-search").addEventListener("input", () => {
     visibleLimit = 12;
     renderCatalog();

@@ -1326,3 +1326,20 @@ h2 > span {
     font-size: clamp(44px, 10.5vw, 60px);
   }
 }
+
+/* Customer account controls. */
+.nav-actions, .account-controls { display: flex; align-items: center; gap: .7rem; }
+.account-controls { flex-wrap: wrap; justify-content: flex-end; }
+#account-name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+.account-button { font: inherit; font-weight: 650; color: #23493d; background: transparent; border: 1px solid #cdd3c5; border-radius: 6px; padding: .55rem .8rem; cursor: pointer; }
+.account-button:hover { background: #eef1e7; }
+#login-dialog { position: fixed; margin: auto; padding: 2rem; width: min(30rem, calc(100% - 2rem)); box-sizing: border-box; border: 1px solid #cdd3c5; border-radius: 16px; color: #193d30; background: #faf9f5; box-shadow: 0 24px 70px #102e3150; }
+#login-dialog::backdrop { background: #142f29a8; }
+#login-dialog h2 { font-size: 1.8rem; line-height: 1.15; margin: 1rem 0; }
+#login-dialog h2 span { color: #e65f36; }
+#login-dialog p { line-height: 1.6; }
+#login-dialog .eyebrow { padding-right: 2rem; font-size: .75rem; }
+.login-close { position: absolute; right: .7rem; top: .7rem; }
+.provider-button { display: flex; width: 100%; box-sizing: border-box; justify-content: center; margin: .8rem 0; }
+@media (max-width: 1100px) { #account-name { display: none; } .nav-actions { gap: .4rem; } }
+@media (max-width: 640px) { .nav-actions { justify-content: flex-end; } }

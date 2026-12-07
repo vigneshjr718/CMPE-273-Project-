@@ -8,3 +8,4 @@ aiosqlite==0.22.1
 alembic==1.20.1
 aiokafka==0.13.0
 
+httpx==0.28.1

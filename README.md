@@ -40,11 +40,12 @@ seed definitions; stock, prices and delivery are not claimed as live catalog dat
 Seller matching still prioritizes eligible delivery estimates, not price.
 See [Customer UI handoff](docs/CUSTOMER_UI_HANDOFF.md) for integration and verification.
 
-**Authentication is pending an assigned owner.** Browsing is public. The current
-order endpoint continues to accept submissions without authentication; no login
-or verified customer identity is claimed. The intended next step is public
-browsing followed by real authentication at checkout, using the team's chosen
-provider or email/phone verification implementation.
+**Optional customer social authentication is owned by Wendy.** Browsing stays
+public. With `ORDER_AUTH_ENABLED=true`, checkout and tracking require a verified
+server session, and orders belong to that customer. Supabase handles social login,
+with Google first and Facebook after its provider is configured. Auth defaults off
+for existing anonymous acceptance tests. See [customer authentication](docs/CUSTOMER_AUTH_HANDOFF.md).
+Automated checks are separate from real Google consent and cloud acceptance.
 
 A working public URL, full customer-flow results, and deployed failure/recovery
 results should be recorded after verification. Component test counts alone do not
@@ -59,7 +60,7 @@ establish that the deployed application works end to end.
 | Customer interface · expanded contribution | Wendy | Public catalog browsing/search, multi-part order building, confirmation, readable tracking and interaction improvements, building on A's initial form and existing APIs. |
 | C · Five seller instances | Soumya | Provide quotes, protect inventory, handle idempotent reservations, and retain cancellation/fencing evidence. One codebase runs with five configurations and separate databases. |
 | D · Tracker, Status API and infrastructure | Alicia | Project Kafka events into customer status; integrate Compose, proxy routing, and cloud deployment. |
-| Authentication · owner to be assigned | Team decision pending | Real sign-in/verification, server-side session validation and authenticated order access; coordinate checkout UI with Wendy, Order API with Vignesh and deployment with Alicia. |
+| Customer authentication · expanded contribution | Wendy | Supabase social OAuth, server-held PKCE, expiring/revocable sessions, CSRF checks and order ownership; coordinate Order API with Vignesh and shared deployment with Alicia. |
 
 ## Architecture Diagram
 
@@ -83,7 +84,8 @@ flowchart TD
         Coordinator -->|"4 · Seller calls"| Sellers
         Coordinator -.->|"5 · Publish updates"| Kafka
         Kafka -.->|"6 · Project status"| Tracker
-        Proxy -->|"7 · Read status"| Tracker
+        Proxy -->|"7 · Customer status gate"| Order
+        Order -->|"Read internal status"| Tracker
     end
     Browser -->|"Use application"| Proxy
 ```
@@ -100,8 +102,8 @@ flowchart TD
    saved events, retaining event IDs and per-order state versions on replay.
 6. D consumes both topics and builds a persistent status projection. Topics can
    arrive in different orders; creation must not reset newer workflow progress.
-7. The UI polls `GET /api/status/orders/{order_id}` through the proxy to D's
-   `/status/orders/{order_id}`. Status is eventually consistent; the agreed UI
+7. The UI polls `GET /api/status/orders/{order_id}` through the proxy and A's ownership gate to D's
+   internal `/status/orders/{order_id}`. Status is eventually consistent; the agreed UI
    behavior treats `404 ORDER_NOT_YET_VISIBLE` as processing and stops polling
    when `flags.terminal` is true.
 
@@ -142,7 +144,7 @@ integrated runtime, including the customer UI.
 | Storage encryption benchmark (D) | [Storage analysis §2.5](docs/storage-analysis.md#25-measured-encryption-overhead) | LUKS vs plain disk on the VM: no throughput cost; +0.56 ms per synced write. |
 
 Still to record: complete deployed customer-flow and failure/recovery evidence,
-authentication ownership/implementation, and final report/demo handoff. B's measured
+real-provider authentication acceptance and deployment, and final report/demo handoff. B's measured
 local intake results are in [benchmarks/coordinator/RESULTS.md](benchmarks/coordinator/RESULTS.md).
 Instana observability
 is an extra-credit enhancement. AI photo identification and repair scheduling are

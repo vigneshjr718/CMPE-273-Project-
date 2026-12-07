@@ -179,6 +179,7 @@ services:
       ORDER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       ORDER_CREATED_TOPIC: order.created
       ORDER_KAFKA_ENABLED: "true"
+      ORDER_TRACKER_BASE_URL: http://tracker:8004
     depends_on:
       postgres:
         condition: service_healthy
@@ -369,7 +370,7 @@ services:
     logging: *default-logging
 
   # Public proxy (Caddy): the ONLY service that publishes a host port. Routes are in
-  # infra/proxy/Caddyfile: /api/status/* -> tracker, /api/orders* and / -> order.
+  # infra/proxy/Caddyfile: /api/status/* -> order (ownership gate) -> tracker; /api/orders* and / -> order.
   # Sellers' /admin/* fault injection has no route, so it is never reachable from outside.
   proxy:
     profiles: [apps]

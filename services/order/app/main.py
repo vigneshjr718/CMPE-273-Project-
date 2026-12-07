@@ -2,7 +2,8 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
+import httpx
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from app.db import make_engine, make_sessions
 from app.models import Order, OrderLine
 from app.schemas import OrderCreateRequest, StoredOrder
 from app.service import accept_order, as_stored
+from app.auth import router as auth_router, require_customer, scoped_key
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.sessions = sessions
         app.state.settings = settings
+        app.state.auth_http = httpx.AsyncClient(timeout=10, follow_redirects=False)
 
         relay_task = None
 
@@ -64,13 +67,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 pass
 
         await engine.dispose()
+        await app.state.auth_http.aclose()
 
     app = FastAPI(
         title="PartStream Order Service",
         version="1.0.0",
         lifespan=lifespan,
     )
-    # Public catalog and UI assets only; APIs keep their existing routes/contracts.
+    app.include_router(auth_router)
+
+    @app.middleware("http")
+    async def private_customer_responses(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith(("/auth/", "/orders", "/status/")):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    # Public catalog and UI assets.
     app.mount(
         "/assets",
         StaticFiles(directory=Path(__file__).parents[1] / "web"),
@@ -119,19 +133,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     async def create_order(
         request: OrderCreateRequest,
+        http_request: Request,
         idempotency_key: str | None = Header(
             default=None,
             alias="Idempotency-Key",
         ),
     ):
+        customer = await require_customer(http_request, mutation=True)
+        owner_id = customer.user_id if customer else None
+        key = scoped_key(idempotency_key or "", owner_id)
         for attempt in range(2):
             try:
                 async with sessions.begin() as session:
                     result, _ = await accept_order(
                         session,
                         request,
-                        idempotency_key or "",
+                        key,
                         settings.created_topic,
+                        owner_id,
                     )
 
                 return result
@@ -144,11 +163,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/orders/{order_id}",
         response_model=StoredOrder,
     )
-    async def get_order(order_id: str):
+    async def get_order(order_id: str, request: Request):
+        customer = await require_customer(request)
         async with sessions() as session:
             order = await session.get(Order, order_id)
 
-            if not order:
+            if not order or order.owner_id != (customer.user_id if customer else None):
                 raise HTTPException(
                     status_code=404,
                     detail="order not found",
@@ -165,6 +185,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
             return as_stored(order, lines)
+
+    @app.get("/status/orders/{order_id}")
+    async def get_status(order_id: str, request: Request):
+        customer = await require_customer(request)
+        async with sessions() as session:
+            order = await session.get(Order, order_id)
+            if settings.auth_enabled:
+                if not order or order.owner_id != customer.user_id:
+                    raise HTTPException(404, "order not found")
+            elif order and order.owner_id is not None:
+                raise HTTPException(404, "order not found")
+        try:
+            upstream = await request.app.state.auth_http.get(
+                settings.tracker_base_url.rstrip("/") + "/status/orders/" + order_id)
+            if upstream.status_code not in {200, 404}:
+                raise HTTPException(503, "Tracking is temporarily unavailable")
+            return JSONResponse(upstream.json(), status_code=upstream.status_code)
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Tracking is temporarily unavailable") from None
 
     return app
 

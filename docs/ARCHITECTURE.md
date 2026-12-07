@@ -65,7 +65,7 @@ application replica.
 
 | Boundary | Configuration and behavior |
 |---|---|
-| Public edge | The shared frontend/proxy publishes port 80. Agreed routes are `/api/orders` to A's `/orders`, `/api/status/*` to D's `/status/*`, and `/` to the landing UI. HTTPS must be explicitly configured before claiming encrypted public traffic. |
+| Public edge | The shared frontend/proxy publishes port 80. Agreed routes are `/api/orders` to A's `/orders`, `/api/status/*` through A's customer ownership gate to D's internal `/status/*`, and `/` to the landing UI. HTTPS must be explicitly configured before claiming encrypted public traffic. |
 | Internal service network | Service names resolve within Compose. Order listens on 8001, coordinator HTTP on 8002, tracker on 8004, and sellers on 8101–8105. These are internal ports in the cloud layout. |
 | Local development | D's dev override publishes API, PostgreSQL, and Kafka ports on loopback. This differs from B's isolated demo containers, whose Kafka host port is 19092 and PostgreSQL host port is 55432. |
 | Configuration | `infra/.env` supplies deployment passwords; service settings use `ORDER_`, `COORDINATOR_`, and `TRACKER_` prefixes. Seller instance env files select identity/database/port. Never commit credentials. |

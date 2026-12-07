@@ -17,6 +17,7 @@ class Order(Base):
     status: Mapped[str] = mapped_column(String(40), nullable=False, default="PROCESSING")
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    owner_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
 
 
 class OrderLine(Base):
@@ -39,3 +40,19 @@ class OutboxEvent(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("order_id", "event_type"),)
 
+
+
+class LoginFlow(Base):
+    __tablename__ = "login_flows"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    verifier: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class CustomerSession(Base):
+    __tablename__ = "customer_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    csrf_token: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

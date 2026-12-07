@@ -275,6 +275,7 @@
       onData,
       onNotice,
       onFinish,
+      onAuthRequired,
       fetcher,
       interval = 2000,
       maxDuration = 15 * 60000,
@@ -283,6 +284,7 @@
         onData,
         onNotice,
         onFinish,
+        onAuthRequired,
         fetcher,
         interval,
         maxDuration,
@@ -319,6 +321,10 @@
               this.onData(data);
               this.onNotice("");
               if (data.flags?.terminal === true) return;
+            } else if (response.status === 401) {
+              this.onNotice("Sign in again to view this order.");
+              this.onAuthRequired?.();
+              return;
             } else if (response.status === 404) {
               this.onNotice(
                 knownAccepted

@@ -34,8 +34,9 @@ expanded contribution adds public catalog browsing, a multi-part order builder
 and readable tracking under `web/`, using the same API contracts. `/assets/*`
 serves those public static files. The Dockerfile already copies `web/`.
 
-Authentication has a separate, unassigned owner. The current API accepts orders
-without authentication; a sign-in screen or verified identity is not simulated.
+Wendy owns optional customer social authentication. It is disabled by default;
+see [Customer auth handoff](../../docs/CUSTOMER_AUTH_HANDOFF.md) for provider setup,
+server sessions, migration, ownership enforcement and proxy rollout.
 See [Customer UI handoff](../../docs/CUSTOMER_UI_HANDOFF.md) for that boundary,
 catalog provenance, tests and local Compose verification.
 
@@ -45,7 +46,7 @@ catalog provenance, tests and local Compose verification.
 curl -X POST http://localhost:8001/orders \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: demo-001' \
-  -d '{"lines":[{"part_id":"front-bumper","quantity":1,"needed_by":"2030-01-15T17:00:00Z"}]}'
+  -d '{"lines":[{"part_id":"PART-0005","quantity":1,"needed_by":"2030-01-15T17:00:00Z"}]}'
 
 curl http://localhost:8001/orders/<order_id>
 ```
@@ -58,3 +59,7 @@ order. Reusing a key with a different payload returns `409`.
 See `contracts/order-api.yaml` and `contracts/events/order.created.json`.
 B consumes `order.created`; D supplies the final status API used by the UI.
 
+
+The curl examples use auth-disabled mode. With auth enabled, POST requires the
+customer session, exact Origin and X-CSRF-Token; order/status reads require the
+owner. Idempotency keys are scoped per customer.
