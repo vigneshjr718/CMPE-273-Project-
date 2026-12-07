@@ -1,5 +1,11 @@
 # Owner A completion checklist
 
+> Initial A handoff retained for reference. Current ownership is in the root
+> README: Wendy now owns the expanded customer interface, Vignesh retains the
+> Order Service, Alicia owns shared routing/deployment, and authentication needs
+> an assigned owner. Older integration/report responsibilities below are not a
+> new assignment to a single teammate.
+
 ## What Package A owns
 
 - Order submission and validation.

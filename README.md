@@ -28,13 +28,23 @@ with fewer manual checks and safer handling of service interruptions.
 
 ## Integration status
 
-The architecture below describes the agreed integration target, not proof of a
-completed cloud deployment. This documentation was prepared against `main` at
-`6c58ac7`, with the Order Service in [PR #16](https://github.com/vigneshjr718/CMPE-273-Project-/pull/16)
-and shared integration in [PR #17](https://github.com/vigneshjr718/CMPE-273-Project-/pull/17)
-still awaiting merge. The team is wiring the frontend/proxy and preparing GCP
-verification. Coordinator bootstrap fix [PR #18](https://github.com/vigneshjr718/CMPE-273-Project-/pull/18)
-is merged. Recheck the PRs and deployment before following the full-app demo.
+The Order Service/UI (#16) and shared coordinator/seller integration (#17) were
+merged through [PR #21](https://github.com/vigneshjr718/CMPE-273-Project-/pull/21).
+The canonical Compose stack includes the public proxy and separate coordinator
+intake, worker and relay processes. B's bootstrap fix (#18), architecture (#19)
+and measured local intake benchmark (#20) are also merged.
+
+The customer interface includes a public searchable parts catalog, a multi-part
+order builder and readable tracking. Catalog metadata comes from C's deterministic
+seed definitions; stock, prices and delivery are not claimed as live catalog data.
+Seller matching still prioritizes eligible delivery estimates, not price.
+See [Customer UI handoff](docs/CUSTOMER_UI_HANDOFF.md) for integration and verification.
+
+**Authentication is pending an assigned owner.** Browsing is public. The current
+order endpoint continues to accept submissions without authentication; no login
+or verified customer identity is claimed. The intended next step is public
+browsing followed by real authentication at checkout, using the team's chosen
+provider or email/phone verification implementation.
 
 A working public URL, full customer-flow results, and deployed failure/recovery
 results should be recorded after verification. Component test counts alone do not
@@ -44,10 +54,12 @@ establish that the deployed application works end to end.
 
 | Package | Owner | Responsibility |
 |---|---|---|
-| A · Order Service and customer UI | Vignesh | Accept orders durably, publish creation events through an outbox, and display status from the Tracker. |
+| A · Order Service | Vignesh | Accept orders durably, validate inputs, retain order/line IDs, and publish creation events through an outbox. Vignesh supplied the initial customer form and lookup UI. |
 | B · Coordinator | Wendy | Consume orders, compare seller quotes, manage reservations, reconcile uncertain outcomes, poll delivery, and safely replace affected reservations. |
+| Customer interface · expanded contribution | Wendy | Public catalog browsing/search, multi-part order building, confirmation, readable tracking and interaction improvements, building on A's initial form and existing APIs. |
 | C · Five seller instances | Soumya | Provide quotes, protect inventory, handle idempotent reservations, and retain cancellation/fencing evidence. One codebase runs with five configurations and separate databases. |
 | D · Tracker, Status API and infrastructure | Alicia | Project Kafka events into customer status; integrate Compose, proxy routing, and cloud deployment. |
+| Authentication · owner to be assigned | Team decision pending | Real sign-in/verification, server-side session validation and authenticated order access; coordinate checkout UI with Wendy, Order API with Vignesh and deployment with Alicia. |
 
 ## Architecture Diagram
 
@@ -128,7 +140,9 @@ integrated runtime, including the customer UI.
 | Operational procedures | [Runbook](docs/runbook.md) | Runtime diagnosis and recovery procedures. |
 
 Still to record: complete deployed customer-flow and failure/recovery evidence,
-B's final benchmark results, and final report/demo handoff. Instana observability
+authentication ownership/implementation, and final report/demo handoff. B's measured
+local intake results are in [benchmarks/coordinator/RESULTS.md](benchmarks/coordinator/RESULTS.md).
+Instana observability
 is an extra-credit enhancement. AI photo identification and repair scheduling are
 stretch goals, not implemented core features.
 
@@ -145,11 +159,11 @@ stretch goals, not implemented core features.
 
 ## Running PartStream (Package D: runtime)
 
-> These infrastructure instructions do not by themselves start a complete customer
-> application on the documented baseline. Check the integration status above and
-> [the architecture deployment notes](docs/ARCHITECTURE.md#deployment-and-health)
-> before starting all applications. The final shared Compose/proxy changes are
-> maintained by D; do not combine standalone demo Compose files with the full stack.
+> Use the integrated Compose stack for the customer application. A new coordinator
+> consumer group needs deliberate one-time bootstrap before normal intake; see
+> [the operations runbook](docs/runbook.md#coordinator-first-start-once-per-new-consumer-group).
+> D maintains shared Compose/proxy configuration. Keep standalone B demo stacks
+> separate from the full stack.
 
 
 Requires Docker with Compose v2.24 or newer. Run every command from the repository root.
