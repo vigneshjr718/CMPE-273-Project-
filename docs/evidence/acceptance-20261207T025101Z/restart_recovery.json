@@ -1,0 +1,91 @@
+{
+ "check": "restart_recovery",
+ "purpose": null,
+ "stopped": {
+  "services": [
+   "coordinator-intake",
+   "coordinator-worker",
+   "coordinator-relay",
+   "tracker"
+  ],
+  "order_id": "ord-fe88a4ca-7c6e-409d-8ee2-35f2d3d7f51f",
+  "status_http_while_down": 502,
+  "coordinator_lag_while_down": 1,
+  "transitions_after_start": [
+   [
+    0.0,
+    "HTTP 502"
+   ],
+   [
+    9.9,
+    "ACCEPTED [ACCEPTED@-]"
+   ],
+   [
+    10.5,
+    "PENDING [PENDING@-]"
+   ],
+   [
+    12.7,
+    "PROCESSING [PENDING@-]"
+   ],
+   [
+    13.3,
+    "PROCESSING [RESERVING@seller-1]"
+   ],
+   [
+    13.8,
+    "RESERVED [RESERVED@seller-1]"
+   ]
+  ],
+  "lines": [
+   {
+    "part_id": "ACC-RESTART-047A7BCC",
+    "status": "RESERVED",
+    "reason": null,
+    "seller": "seller-1",
+    "attempts": [
+     "seller-1:RESERVED"
+    ]
+   }
+  ]
+ },
+ "mid_flight": {
+  "order_id": "ord-5f65012d-9c7d-460c-a305-5d914de2f089",
+  "killed": [
+   "coordinator-worker",
+   "tracker"
+  ],
+  "state_when_killed": {
+   "order_status": "PROCESSING",
+   "line_status": "QUOTING"
+  },
+  "transitions": [
+   [
+    0.2,
+    "RESERVED [RESERVED@seller-1]"
+   ]
+  ],
+  "lines": [
+   {
+    "part_id": "ACC-RESTART-047A7BCC",
+    "status": "RESERVED",
+    "reason": null,
+    "seller": "seller-1",
+    "attempts": [
+     "seller-1:RESERVED"
+    ]
+   }
+  ],
+  "seller_reservations": {
+   "seller-1": 1,
+   "seller-2": 0,
+   "seller-3": 0,
+   "seller-4": 0,
+   "seller-5": 0
+  },
+  "tracker_duplicate_history_rows": 0
+ },
+ "ok": true,
+ "result": "down: HTTP 502, lag 1 → RESERVED after start; mid-flight SIGKILL → RESERVED, 1 reservation",
+ "seconds": 149.5
+}

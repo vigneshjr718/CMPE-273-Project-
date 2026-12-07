@@ -1,0 +1,35 @@
+{
+ "check": "duplicate_event",
+ "purpose": null,
+ "order_id": "ord-e6d0872c-6a7c-4a1a-9fa1-d87dc74a3418",
+ "republished": {
+  "order.created": 1,
+  "workflow.events": 2
+ },
+ "event_ids": [
+  "6563c6e1-2067-4292-a43d-171bce2b7cfd",
+  "37e14e70-99a7-4e65-b1b9-6ff78df85324",
+  "3497c89c-2e39-46ff-8f9a-9405c2977c1e"
+ ],
+ "lag_after": {
+  "coordinator-v1": 0,
+  "tracker-v1": 0
+ },
+ "before": {
+  "tracker_state_version": 6,
+  "tracker_history_rows": 7,
+  "coordinator_workflows": 1,
+  "coordinator_attempts": 1,
+  "seller_reservations": 1
+ },
+ "after": {
+  "tracker_state_version": 6,
+  "tracker_history_rows": 7,
+  "coordinator_workflows": 1,
+  "coordinator_attempts": 1,
+  "seller_reservations": 1
+ },
+ "ok": true,
+ "result": "1 order.created + 2 workflow.events re-sent and consumed; no state change",
+ "seconds": 95.7
+}

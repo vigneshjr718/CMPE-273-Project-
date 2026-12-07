@@ -1,0 +1,28 @@
+{
+ "check": "proxy_blocks_fault_endpoints",
+ "purpose": "Seller /admin/* (fault injection, restock) must not be reachable through the proxy.",
+ "proxy_responses": {
+  "POST /admin/faults": 404,
+  "GET /admin/faults": 404,
+  "POST /api/admin/faults": 404,
+  "POST /api/orders/../admin/faults": 404,
+  "POST /api/status/../../admin/faults": 404,
+  "POST /seller-1/admin/faults": 404,
+  "POST /api/status/admin/faults": 404,
+  "POST /admin/inventory": 404,
+  "GET /api/status/../admin/faults": 404
+ },
+ "marker_rules_on_sellers": {
+  "seller-1": [],
+  "seller-2": [],
+  "seller-3": [],
+  "seller-4": [],
+  "seller-5": []
+ },
+ "host_published_ports": [
+  "proxy 443/tcp, 0.0.0.0:80->80/tcp, [::]:80->80/tcp, 2019/tcp, 443/udp"
+ ],
+ "ok": true,
+ "result": "9 paths → 404/405; no rule reached any seller",
+ "seconds": 6.0
+}

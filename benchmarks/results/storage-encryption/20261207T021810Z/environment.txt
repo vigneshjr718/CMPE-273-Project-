@@ -1,0 +1,53 @@
+date_utc: 20261207T021810Z
+machine_type: e2-standard-2
+zone: us-west1-b
+cpu: Intel(R) Xeon(R) CPU @ 2.20GHz (2 vCPU)
+aes_ni: yes
+memory: 7.7Gi
+kernel: 7.0.0-1017-gcp
+fio: fio-3.36
+postgres: postgres (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)
+runs: 3  fio_runtime_s: 30  fio_size: 2G  pgbench: -s 50 -c 8 -T 60
+encrypted_dir: /mnt/data/bench-storage on /dev/mapper/partstream_data ext4
+plain_dir: /var/tmp/partstream-bench on /dev/sda1 ext4
+--- lsblk
+NAME                SIZE TYPE  FSTYPE      MOUNTPOINT
+loop0             355.8M loop  squashfs    /snap/google-cloud-cli/519
+loop1              66.8M loop  squashfs    /snap/core24/2124
+loop2              44.7M loop  squashfs    /snap/snapd/28254
+loop3              66.8M loop  squashfs    /snap/core24/2307
+loop4             274.7M loop  squashfs    /snap/google-cloud-cli/525
+loop5              32.5M loop  squashfs    /snap/snapd/28332
+sda                  30G disk              
+├─sda1               29G part  ext4        /
+├─sda14               4M part              
+├─sda15             106M part  vfat        /boot/efi
+└─sda16             913M part  ext4        /boot
+sdb                  20G disk  crypto_LUKS 
+└─partstream_data    20G crypt ext4        /mnt/data
+--- cryptsetup status (sudo -n)
+  type:    LUKS2
+  cipher:  aes-xts-plain64
+  keysize: 512 bits
+  sector size:  4096
+  offset:  32768 sectors
+  size:    41910272 sectors
+  mode:    read/write
+--- cryptsetup benchmark aes-xts (sudo -n)
+# Algorithm |       Key |      Encryption |      Decryption
+    aes-xts        512b       837.2 MiB/s      1016.6 MiB/s
+--- running stack (not touched)
+partstream-order-1	Up 13 minutes (healthy)
+partstream-proxy-1	Up About an hour (healthy)
+partstream-seller-3-1	Up About an hour (healthy)
+partstream-coordinator-1	Up About an hour (healthy)
+partstream-seller-2-1	Up About an hour (healthy)
+partstream-seller-4-1	Up About an hour (healthy)
+partstream-seller-1-1	Up About an hour (healthy)
+partstream-seller-5-1	Up About an hour (healthy)
+partstream-coordinator-worker-1	Up About an hour
+partstream-tracker-1	Up About an hour (healthy)
+partstream-coordinator-relay-1	Up About an hour
+partstream-coordinator-intake-1	Up About an hour
+partstream-postgres-1	Up 2 weeks (healthy)
+partstream-kafka-1	Up 2 weeks (healthy)

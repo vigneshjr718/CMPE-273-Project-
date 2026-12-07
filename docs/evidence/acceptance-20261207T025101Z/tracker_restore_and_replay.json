@@ -1,0 +1,22 @@
+{
+ "check": "tracker_restore_and_replay",
+ "purpose": null,
+ "exit_code": 0,
+ "output": [
+  "== test_tracker_restart_catches_up",
+  "tracker stopped: order ord-d221c8b2-440a-4e14-a5e4-b5e3146e38a6, status API HTTP 502, lag 7",
+  "tracker started: [(0.0, 'HTTP 502'), (6.8, 'HTTP 404'), (7.3, 'RESERVED [RESERVED@seller-1]')]; lag 0; duplicate history rows 0",
+  "   PASS",
+  "== test_restore_with_replay_rebuilds_tracker",
+  "backup: /mnt/data/backups/20261207T030250Z (23 orders in tracker_db)",
+  "restore: roles from globals.sql",
+  "restore: tracker_db",
+  "restore: rewinding Kafka consumer group tracker-v1 to earliest",
+  "restore: OK. Start the apps again and have each owner verify their data.",
+  "after replay: new order ord-c6990aa8-ec19-4520-bf67-afb2472740dc (5.2, 'RESERVED [RESERVED@seller-1]'); orders 24; missing 0; regressed 0; duplicate history 0; lag 0; dead letters 0 -> 0",
+  "   PASS"
+ ],
+ "ok": true,
+ "result": "tracker restart catch-up + restore.sh --replay-tracker rebuild: pass",
+ "seconds": 175.1
+}

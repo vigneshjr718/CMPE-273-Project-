@@ -1,0 +1,87 @@
+{
+ "check": "lost_reply_reconciled",
+ "purpose": null,
+ "order_id": "ord-a3568a02-f328-46e6-8f14-3ff01dd03dd8",
+ "fault": {
+  "endpoint": "reserve",
+  "delay_ms": 0,
+  "error_rate": 0.0,
+  "lost_reply_rate": 1.0,
+  "lost_reply_hang_ms": 6000,
+  "remaining": 1,
+  "id": "7544d5206b8f",
+  "fired": 0
+ },
+ "transitions": [
+  [
+   0.0,
+   "HTTP 404"
+  ],
+  [
+   0.5,
+   "PENDING [PENDING@-]"
+  ],
+  [
+   1.6,
+   "PROCESSING [RESERVING@seller-1]"
+  ],
+  [
+   3.6,
+   "RESERVED [RESERVED@seller-1]"
+  ]
+ ],
+ "lines": [
+  {
+   "part_id": "ACC-LOSTREPLY-EBB59AEA",
+   "status": "RESERVED",
+   "reason": null,
+   "seller": "seller-1",
+   "attempts": [
+    "seller-1:RESERVED"
+   ]
+  }
+ ],
+ "seller_reservations": {
+  "seller-1": 1,
+  "seller-2": 0,
+  "seller-3": 0,
+  "seller-4": 0,
+  "seller-5": 0
+ },
+ "coordinator_attempts": [
+  [
+   "seller-1",
+   "1",
+   "RESERVED",
+   ""
+  ]
+ ],
+ "tracker_line_history": [
+  "QUOTING",
+  "RESERVING",
+  "UNKNOWN",
+  "RECONCILING",
+  "RESERVED",
+  "RESERVED"
+ ],
+ "seller1_stock": {
+  "part_id": "ACC-LOSTREPLY-EBB59AEA",
+  "description": "Demo part ACC-LOSTREPLY-EBB59AEA",
+  "total_quantity": 5,
+  "available_quantity": 3,
+  "reserved_quantity": 2,
+  "delivered_quantity": 0,
+  "unit_price_cents": 1000
+ },
+ "seller_side_pytest": {
+  "exit_code": 0,
+  "deselected": null,
+  "output": [
+   ".....s                                                                   [100%]",
+   "5 passed, 1 skipped in 3.29s"
+  ]
+ },
+ "ok": true,
+ "result": "reply lost → QUOTING → RESERVING → UNKNOWN → RECONCILING → RESERVED; 1 reservation; C's tests pass",
+ "seconds": 36.4
+}

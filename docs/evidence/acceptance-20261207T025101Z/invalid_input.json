@@ -1,0 +1,19 @@
+{
+ "check": "invalid_input",
+ "purpose": null,
+ "responses": {
+  "no lines": 422,
+  "quantity 0": 422,
+  "bad part_id": 422,
+  "naive datetime": 422,
+  "unknown field": 422,
+  "missing Idempotency-Key": 400,
+  "malformed JSON": 422,
+  "status of bad order id": 400
+ },
+ "orders_before": 6,
+ "orders_after": 6,
+ "ok": true,
+ "result": "8 invalid requests → 4xx; no order created",
+ "seconds": 1.0
+}

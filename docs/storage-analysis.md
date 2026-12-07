@@ -183,10 +183,53 @@ stack is not touched. Defaults: 3 runs, and each run alternates which location g
 Reported per test and location: every run's throughput, mean ± sample stdev, mean latency and
 p95 latency. Overhead = (plain − encrypted) / plain.
 
-**Results:** pending the VM run. The table from
-`benchmarks/results/storage-encryption/<stamp>/summary.md` goes here, with the VM details from
-its `environment.txt` (machine type, CPU and AES-NI, `cryptsetup status` and
-`cryptsetup benchmark`).
+**Results** (VM run `20261207T021810Z`, raw data and per-run values in
+[benchmarks/results/storage-encryption/20261207T021810Z/](../benchmarks/results/storage-encryption/20261207T021810Z/summary.md)):
+
+- VM: GCP e2-standard-2 (2 vCPU Intel Xeon @ 2.20 GHz, 7.7 GiB), us-west1-b, kernel 7.0.0-1017-gcp.
+  The CPU has AES-NI.
+- Encrypted: `/mnt/data` on `/dev/mapper/partstream_data` (LUKS2, aes-xts-plain64, 512-bit key,
+  4096-byte sectors), 20 GB pd-balanced. Plain: `/var/tmp` on `/dev/sda1`, the 30 GB pd-balanced
+  boot disk. Both ext4.
+- `cryptsetup benchmark` aes-xts 512b: 837 MiB/s encrypt, 1017 MiB/s decrypt (in memory). That
+  is more than 5× the disk's throughput cap.
+- Settings: 3 runs, alternating which location goes first. fio 30 s per test (5 s ramp) on a
+  2 GiB file; pgbench `-s 50 -c 8 -T 60`. fio 3.36, PostgreSQL 16.16.
+
+| Test | Unit | Plain (boot disk) | Encrypted (LUKS) | Overhead | Mean latency plain / enc (ms) | p95 latency plain / enc (ms) |
+|---|---|---|---|---|---|---|
+| fio 4k random read | IOPS | 3281.7 ± 2.9 | 3280.5 ± 3.6 | 0.0 % | 9.72 / 9.73 | 10.55 / 10.55 |
+| fio 4k random write | IOPS | 3272.1 ± 12.8 | 3210.5 ± 15.3 | 1.9 % | 9.75 / 9.93 | 10.68 / 10.95 |
+| fio 1M sequential read | MiB/s | 153.9 ± 0.1 | 154.0 ± 0.0 | 0.0 % | 51.8 / 51.8 | 52.9 / 52.7 |
+| fio 1M sequential write | MiB/s | 153.7 ± 0.1 | 153.8 ± 0.0 | 0.0 % | 51.7 / 51.0 | 53.4 / 72.9 |
+| fio 8k write + fdatasync (WAL-like) | writes/s | 397.4 ± 16.9 | 323.4 ± 14.7 | **18.6 %** | 2.47 / 3.03 | 4.00 / 5.53 |
+| pgbench TPC-B-like | TPS | 572.7 ± 69.4 | 587.9 ± 126.6 | −2.7 % (noise) | 14.1 / 14.1 | 33.3 / 32.8 |
+
+Mean ± sample stdev over 3 runs. Overhead = (plain − encrypted) / plain, so a negative value
+means encrypted was faster.
+
+What the numbers say:
+
+- **Throughput-bound I/O: no measurable cost.**
+  - Random 4k reads and both sequential tests land on the same ceiling on both disks:
+    about 3,280 IOPS and 154 MiB/s. That ceiling is the disks' provisioned limit, not dm-crypt.
+  - Random 4k writes lose 1.9 % (about 60 IOPS), which is just outside run-to-run spread.
+  - With AES-NI, the cipher is far faster than the disk, so encryption never becomes the
+    bottleneck.
+- **Sync-write latency: the one clear cost.**
+  - Single 8k writes with `fdatasync` drop from 397 to 323 writes/s (18.6 %). Mean latency per
+    write plus sync rises from 2.5 to 3.0 ms (+0.56 ms), and p95 from 4.0 to 5.5 ms.
+  - The three runs do not overlap: plain 379–411, encrypted 308–337. At iodepth 1, every
+    write waits for encryption and for dm-crypt's extra queueing before the flush.
+  - Postgres commits follow this path, so each acknowledged commit waits about 0.5 ms longer.
+  - Sequential 1M writes also show a longer tail (p95 53 → 73 ms) at the same throughput.
+- **Whole database: no measurable difference.**
+  - pgbench averages 573 vs 588 TPS, but runs vary by ±69 and ±127 TPS (442–667 across all
+    six runs). The 2.7 % gap is well inside that noise.
+  - With 8 clients, Postgres groups commits, so the extra sync latency is spread over several
+    transactions. Checkpoint timing and the shared vCPUs dominate the variation.
+  - Mean transaction latency is 14.1 ms on both disks.
+  - For this workload (a few orders per second), the encryption cost is not visible.
 
 ### 2.6 Backup and restore
 
@@ -204,21 +247,31 @@ its `environment.txt` (machine type, CPU and AES-NI, `cryptsetup status` and
   `restore.sh`, with identical row counts per database. Privileges survived (a seller role
   still cannot connect to another seller's database), and the stack accepted orders right
   after.
-- **Verified on the VM** by the acceptance run (`docs/evidence/acceptance-<stamp>/`):
+- **Verified on the VM** by the acceptance run
+  ([docs/evidence/acceptance-20261207T025101Z/](evidence/acceptance-20261207T025101Z/summary.md),
+  main at e3f2cce, 14/14 passed):
   - `backup_restore_per_database` pauses the apps, counts rows per table, takes a backup,
     restores every dump into a throwaway Postgres container and compares the counts table by
     table. Live data is not touched.
+    - VM result: all 8 databases match (coordinator_db 277 rows, order_db 69, seller1–5_db
+      133/100/105/98/95, tracker_db 399). Took 64.6 s.
   - `tracker_restore_and_replay` (`tests/e2e/test_tracker_replay.py`) restores an older
     `tracker_db` on the live stack with `--replay-tracker`. An order placed after the backup
     comes back, no order loses state and no event is applied twice.
+    - VM result: 24 orders after replay, 0 missing, 0 regressed, 0 duplicate history rows,
+      lag 0, no new dead letters. Took 175.1 s.
 
 ### 2.7 Restart and recreation behaviour
 
-From the acceptance run (verified locally; the VM run adds its evidence under `docs/evidence/`):
+From the acceptance run, verified locally and on the VM
+([evidence](evidence/acceptance-20261207T025101Z/summary.md)):
 - Containers are recreated (`up --force-recreate`, Postgres and Kafka included) without data
   loss: every order keeps its status, and no table shrinks.
+  - VM: all 14 containers recreated, 17 orders and every table count intact, and a new order
+    reached RESERVED.
 - Orders placed while the coordinator's consumers and the tracker are stopped wait in Kafka and
   complete after the start.
+  - VM: status API returned 502 while down, lag 1, then RESERVED after the start.
 - A worker killed with SIGKILL during quoting resumes the order with exactly one seller
   reservation.
 - After a VM reboot the disk unlocks and mounts, and Docker starts the stack
@@ -234,8 +287,14 @@ From the acceptance run (verified locally; the VM run adds its evidence under `d
   `order_db` or `coordinator_db` alone can disagree with Kafka offsets and with other databases,
   and only the tracker has an automatic replay path.
 - **Benchmark scope:**
-  - The plain baseline is the boot disk, which also carries the OS; the two disks differ in
-    size, though both pd-balanced disks of this size get the same baseline IOPS and throughput.
+  - The plain baseline is the boot disk (30 GB pd-balanced), which also carries the OS.
+    The data disk is a separate 20 GB pd-balanced disk.
+  - Both disks hit the same caps (~3,280 IOPS, ~154 MiB/s), so the throughput comparison is
+    fair. The sync-write latency gap (2.5 vs 3.0 ms) may partly reflect differences between
+    the two disks and their attachment paths, not only dm-crypt.
+  - Isolating dm-crypt exactly would need two identical disks, one encrypted and one not.
+  - Three runs per test. pgbench varies ±12–22 % between runs, so differences under about
+    20 % in TPS cannot be resolved.
   - The VM's own I/O and CPU caps apply to both.
   - The page cache absorbs reads that fit in 8 GB, so the fio tests use O_DIRECT and pgbench
     measures commit- and checkpoint-bound throughput.

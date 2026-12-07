@@ -1,0 +1,42 @@
+{
+ "check": "multi_seller_order",
+ "purpose": null,
+ "order_id": "ord-cfa04f10-30e4-463f-95a1-e506a2cf0967",
+ "transitions": [
+  [
+   0.0,
+   "HTTP 404"
+  ],
+  [
+   1.5,
+   "ACCEPTED [ACCEPTED@-, ACCEPTED@-]"
+  ],
+  [
+   2.1,
+   "RESERVED [RESERVED@seller-2, RESERVED@seller-4]"
+  ]
+ ],
+ "lines": [
+  {
+   "part_id": "ACC-MULTI-A-0081E5AE",
+   "status": "RESERVED",
+   "reason": null,
+   "seller": "seller-2",
+   "attempts": [
+    "seller-2:RESERVED"
+   ]
+  },
+  {
+   "part_id": "ACC-MULTI-B-5E01DC2F",
+   "status": "RESERVED",
+   "reason": null,
+   "seller": "seller-4",
+   "attempts": [
+    "seller-4:RESERVED"
+   ]
+  }
+ ],
+ "ok": true,
+ "result": "line 1 → seller-2, line 2 → seller-4",
+ "seconds": 4.9
+}

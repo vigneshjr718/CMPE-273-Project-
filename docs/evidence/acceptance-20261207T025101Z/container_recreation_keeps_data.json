@@ -1,0 +1,52 @@
+{
+ "check": "container_recreation_keeps_data",
+ "purpose": null,
+ "recreated_containers": [
+  "coordinator",
+  "coordinator-intake",
+  "coordinator-relay",
+  "coordinator-worker",
+  "kafka",
+  "order",
+  "postgres",
+  "proxy",
+  "seller-1",
+  "seller-2",
+  "seller-3",
+  "seller-4",
+  "seller-5",
+  "tracker"
+ ],
+ "orders_checked": 17,
+ "lost": [],
+ "regressed": [],
+ "tables_that_shrank": {},
+ "new_order_after_recreate": {
+  "order_id": "ord-f3237c3d-fe8b-4fdc-b792-fa4dcad85667",
+  "transitions": [
+   [
+    0.0,
+    "HTTP 404"
+   ],
+   [
+    0.5,
+    "ACCEPTED [ACCEPTED@-]"
+   ],
+   [
+    1.0,
+    "PENDING [PENDING@-]"
+   ],
+   [
+    2.2,
+    "PROCESSING [RESERVING@seller-1]"
+   ],
+   [
+    2.7,
+    "RESERVED [RESERVED@seller-1]"
+   ]
+  ]
+ },
+ "ok": true,
+ "result": "14 containers recreated; 17 orders and all table counts intact; new order RESERVED",
+ "seconds": 163.6
+}
