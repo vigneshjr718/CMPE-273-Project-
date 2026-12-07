@@ -1,4 +1,5 @@
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -189,6 +190,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/status/orders/{order_id}")
     async def get_status(order_id: str, request: Request):
         customer = await require_customer(request)
+        # Same identifier rule and error body as D's status API. Validate before
+        # the ownership lookup so malformed input isn't mistaken for missing data.
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", order_id):
+            return JSONResponse(status_code=400, content={
+                "code": "INVALID_ORDER_ID",
+                "message": "order_id must be 1-128 characters of A-Z, a-z, 0-9, '_', '.', ':' or '-'.",
+            })
         async with sessions() as session:
             order = await session.get(Order, order_id)
             if settings.auth_enabled:
@@ -199,9 +207,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             upstream = await request.app.state.auth_http.get(
                 settings.tracker_base_url.rstrip("/") + "/status/orders/" + order_id)
-            if upstream.status_code not in {200, 404}:
+            if upstream.status_code not in {200, 400, 404, 503}:
                 raise HTTPException(503, "Tracking is temporarily unavailable")
-            return JSONResponse(upstream.json(), status_code=upstream.status_code)
+            headers = {}
+            if "Retry-After" in upstream.headers:
+                headers["Retry-After"] = upstream.headers["Retry-After"]
+            return JSONResponse(upstream.json(), status_code=upstream.status_code, headers=headers)
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "Tracking is temporarily unavailable") from None
 
