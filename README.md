@@ -221,11 +221,15 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**7. Cloud VM: leave out the dev file** so that no Postgres/Kafka/API ports are exposed.
-Only the proxy (port 80) is published.
+**7. Cloud VM: deploy with `infra/cloud/deploy.sh`** (on the VM, from the repository root)
 ```bash
-docker compose -f infra/docker-compose.yml --profile apps up -d --build
+infra/cloud/deploy.sh          # pull the checked-out branch, then build and start every app service
+infra/cloud/deploy.sh --list   # only show what would be deployed or skipped
 ```
+The script checks that the encrypted data disk and `infra/.env` are in place. It uses only
+`infra/docker-compose.yml` and never the dev file, so only the proxy (port 80) is published.
+VM setup is in [infra/cloud/provision.md](infra/cloud/provision.md) and operations are in
+[docs/runbook.md](docs/runbook.md).
 
 **8. Wipe all data**
 
