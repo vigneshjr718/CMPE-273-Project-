@@ -16,7 +16,7 @@ import threading
 import uuid
 from dataclasses import asdict, dataclass, field
 
-ENDPOINTS = ("*", "quotes", "reserve", "cancel", "lookup", "delivery")
+ENDPOINTS = ("*", "quotes", "reserve", "cancel", "lookup", "delivery", "catalog")
 
 
 @dataclass

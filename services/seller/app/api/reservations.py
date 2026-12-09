@@ -38,7 +38,10 @@ def _path_key(key: str) -> None:
 
 
 def _json(model_cls, data: dict, status: int, headers: dict | None = None) -> JSONResponse:
-    return JSONResponse(jsonable_encoder(model_cls(**data)), status_code=status, headers=headers)
+    # exclude_unset: optional sprint fields appear only when the service layer set them,
+    # so legacy replies keep exactly their pre-sprint shape (B parses with extra="forbid").
+    return JSONResponse(jsonable_encoder(model_cls(**data), exclude_unset=True), status_code=status,
+                        headers=headers)
 
 
 # ---- reserve ----------------------------------------------------------------------
@@ -66,8 +69,8 @@ def create_reservation(body: ReservationRequest, request: Request,
         raise ApiError(409, "IDEMPOTENCY_KEY_REUSED",
                        "This Idempotency-Key was already used with a different payload",
                        {"operation_key": key})
-    # REJECTED (INSUFFICIENT_STOCK / PART_NOT_FOUND) or OPERATION_CANCELLED (fenced key):
-    # definitive, no stock taken by this key -> 409 with status REJECTED.
+    # REJECTED (INSUFFICIENT_STOCK / PART_NOT_FOUND / PRICE_CHANGED / ETA_CHANGED) or
+    # OPERATION_CANCELLED (fenced key): definitive, no stock taken by this key -> 409.
     reason = out.error_code or "REJECTED"
     return _json(ReservationReply,
                  inventory.rejected_reply(settings.seller_id, key, body.part_id, body.quantity, reason), 409)
@@ -88,7 +91,7 @@ def get_by_key(operation_key: str, request: Request):
         raise ApiError(409, "OPERATION_CANCELLED",
                        "This operation was reserved and later cancelled; use the cancellation endpoint "
                        "for the terminal receipt", {"operation_key": operation_key})
-    return found.reply
+    return _json(ReservationReply, found.reply, 200)
 
 
 @router.post("/reservation-operations/{operation_key}/cancel", response_model=CancellationReply,

@@ -6,7 +6,7 @@ in migrations/002_functions.sql (see app/services/).
 """
 from __future__ import annotations
 
-from sqlalchemy import JSON, Column, DateTime, Integer, MetaData, Table, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, Integer, MetaData, Numeric, Table, Text
 from sqlalchemy.dialects.postgresql import UUID
 
 metadata = MetaData()
@@ -21,6 +21,12 @@ inventory = Table(
     Column("reserved_quantity", Integer, nullable=False),
     Column("delivered_quantity", Integer, nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
+    # migration 003
+    Column("name", Text),
+    Column("category", Text),
+    Column("currency", Text, nullable=False),
+    Column("lead_time_hours", Numeric(8, 2)),
+    Column("listed", Boolean, nullable=False),
 )
 
 reservations = Table(
@@ -41,6 +47,10 @@ reservations = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("cancelled_at", DateTime(timezone=True)),
     Column("delivered_at", DateTime(timezone=True)),
+    # migration 003: approved terms a conditional reserve was checked against
+    Column("currency", Text, nullable=False),
+    Column("max_unit_price_cents", Integer),
+    Column("latest_acceptable_delivery_at", DateTime(timezone=True)),
 )
 
 idempotency_records = Table(

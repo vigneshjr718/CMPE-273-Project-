@@ -102,3 +102,45 @@ class DeliveryReply(ContractModel):
         elif self.delivered_at is None:
             raise ValueError("delivered observation requires delivered_at")
         return self
+
+
+# ---------------------------------------------------------------------------------------
+# Sprint (customer sourcing release) shapes from PartStream_Final_Design_Agreement.md §4.
+# NOT copies of B's code: B's updated parser does not exist yet. These encode the agreed
+# contract so the seller fails here first if it drifts. When Wendy's parser lands,
+# replace them with verbatim copies like the models above.
+# ---------------------------------------------------------------------------------------
+class QuoteV2(ContractModel):
+    seller_id: Identifier
+    part_id: Identifier
+    available_quantity: int = Field(strict=True, ge=0)
+    estimated_delivery_at: AwareDatetime
+    unit_price_cents: int | None = Field(default=..., gt=0)   # required key; null = part not carried
+    currency: Literal["USD"]
+    quoted_at: AwareDatetime
+
+
+class ReservationReplyV2(ReservationReply):
+    """RESERVED replies to approved-terms reserves also carry the actual price."""
+    unit_price_cents: int | None = Field(default=None, gt=0)
+    currency: Literal["USD"] | None = None
+
+    @model_validator(mode="after")
+    def price_with_currency(self):
+        if (self.unit_price_cents is None) != (self.currency is None):
+            raise ValueError("unit_price_cents and currency come together")
+        return self
+
+
+class CatalogItem(ContractModel):
+    part_id: Identifier
+    name: str = Field(min_length=1)
+    description: str
+    category: str = Field(min_length=1)
+
+
+class CatalogPage(ContractModel):
+    items: list[CatalogItem]
+    limit: int
+    offset: int
+    has_more: bool

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: PartStream Seller API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     One codebase, five instances: seller-1 … seller-5 listen on ports 8101–8105
     (`http://seller-N:810N` inside compose). Each instance owns its own database.
@@ -10,6 +10,27 @@ info:
     **Wire shapes match B's adapters** in `services/coordinator/app/clients/`
     (`Quote`, `ReservationReply`, `CancellationReply`, `DeliveryReply`). B parses
     with `extra="forbid"`, so reply objects contain exactly the fields listed here.
+
+    **v0.3 (customer sourcing release, PartStream_Final_Design_Agreement.md §4).**
+    Additive only:
+    * `GET /catalog`: stored part metadata (no stock, no price) for the order
+      service to aggregate.
+    * `POST /quotes` also returns `unit_price_cents` (null if the part is not
+      carried), `currency: "USD"` and `quoted_at` (setting `QUOTE_PRICE_FIELDS`, default
+      true). B's pre-sprint parser rejects these fields, so deploy the updated B
+      parser together with, or before, sellers that have the flag on.
+    * `POST /reservations` accepts approved terms (`max_unit_price_cents`, `currency`,
+      `latest_acceptable_delivery_at`, all three or none). The price, currency and a
+      freshly computed ETA are checked in the SAME transaction that takes the stock;
+      a failed condition is a definitive `REJECTED` with `PRICE_CHANGED` or
+      `ETA_CHANGED`. RESERVED replies to such operations add `unit_price_cents` and
+      `currency`. Requests without terms behave, hash and reply exactly as in v0.2.
+
+    **Delivery window.** Every ETA (quote and reserve) is `now + lead time`, rounded
+    UP to the start of the next whole UTC hour. Lead time = the part's stored
+    `lead_time_hours`, or the seller's `DELIVERY_HOURS`. A quote and a reserve
+    seconds apart get the same ETA unless an hour boundary is crossed (a real
+    change -> `ETA_CHANGED` under approved terms).
 
     ## Guarantees
 
@@ -22,6 +43,7 @@ info:
     | First reserve, stock available | `201` `status: RESERVED` |
     | Same key + same body again | `200` same reply (`Idempotent-Replayed: true`), no new effect |
     | Not enough stock / part not carried | `409` `status: REJECTED`, `reason: INSUFFICIENT_STOCK` / `PART_NOT_FOUND` (stored: retries get the same answer) |
+    | Approved terms no longer hold (new key) | `409` `status: REJECTED`, `reason: PRICE_CHANGED` / `ETA_CHANGED` (stored; zero stock taken). Stock is reported first when several conditions fail |
     | Key was cancelled/fenced | `409` `status: REJECTED`, `reason: OPERATION_CANCELLED`, `reservation_id: null` |
     | Same key, DIFFERENT body (caller bug) | `409` error envelope `IDEMPOTENCY_KEY_REUSED` |
 
@@ -57,6 +79,7 @@ servers:
 
 tags:
   - name: health
+  - name: catalog
   - name: quotes
   - name: reservations
   - name: cancellation
@@ -77,14 +100,48 @@ paths:
               schema: {$ref: "#/components/schemas/Health"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
+  /catalog:
+    get:
+      tags: [catalog]
+      summary: Listed parts this seller carries (stored metadata only)
+      description: |
+        Internal: called by the order service, which aggregates all configured
+        sellers, deduplicates by `part_id` and serves the public `GET /api/catalog`.
+        Never includes stock or price (those are live offers: use quotes). Sorted by
+        `part_id`. Ad-hoc test/demo parts created through admin restock are unlisted.
+        Subject to the `catalog` / `*` fault rules (lets callers test `incomplete: true`).
+      parameters:
+        - {name: search, in: query, schema: {type: string, maxLength: 100},
+           description: "Case-insensitive substring of part ID, name, description or category (% and _ are literal)"}
+        - {name: category, in: query, schema: {type: string, maxLength: 60}, description: Case-insensitive exact category}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CatalogPage"}
+              example:
+                items:
+                  - {part_id: PART-0041, name: Front bumper reinforcement bar, category: Brackets & reinforcement,
+                     description: "Front bumper reinforcement bar. Sample collision-repair part for demonstration; vehicle fitment not verified."}
+                limit: 20
+                offset: 0
+                has_more: false
+        "422": {$ref: "#/components/responses/ValidationError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
   /quotes:
     post:
       tags: [quotes]
-      summary: Non-binding quote for one line (read-only, holds no stock)
+      summary: Advisory price-bearing quote for one line (read-only, holds no stock)
       description: |
-        Safe to retry. The coordinator decides eligibility
-        (`available_quantity >= quantity` and `now <= estimated_delivery_at <= needed_by`).
-        A part the seller does not carry returns `available_quantity: 0`.
+        Safe to retry. The coordinator decides eligibility (stock, price, currency
+        and ETA against its own deadline rules); `needed_by` (preferred or hard date)
+        never makes the seller reject a quote. A part the seller does not carry
+        returns `available_quantity: 0` and `unit_price_cents: null`. There is no
+        binding quote token: the conditional reserve protects the later race.
       requestBody:
         required: true
         content:
@@ -96,6 +153,10 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Quote"}
+              example:
+                {seller_id: seller-3, part_id: PART-0041, available_quantity: 3,
+                 estimated_delivery_at: "2026-12-11T01:00:00Z", unit_price_cents: 14900,
+                 currency: USD, quoted_at: "2026-12-08T23:12:41.507Z"}
         "422": {$ref: "#/components/responses/ValidationError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
@@ -434,7 +495,9 @@ components:
         line_id: {type: string, description: optional, for logs}
 
     Quote:
-      description: "Exactly B's schemas.Quote."
+      description: |
+        B's schemas.Quote plus the sprint price fields. The three price fields are
+        present when QUOTE_PRICE_FIELDS=true (default) and absent when false.
       type: object
       additionalProperties: false
       required: [seller_id, part_id, available_quantity, estimated_delivery_at]
@@ -442,7 +505,28 @@ components:
         seller_id: {type: string, example: seller-1}
         part_id: {type: string}
         available_quantity: {type: integer, minimum: 0}
-        estimated_delivery_at: {type: string, format: date-time}
+        estimated_delivery_at: {type: string, format: date-time, description: "now + lead time, rounded up to the next whole UTC hour"}
+        unit_price_cents: {type: integer, minimum: 1, nullable: true, description: "null = this seller does not carry the part"}
+        currency: {type: string, enum: [USD]}
+        quoted_at: {type: string, format: date-time}
+
+    CatalogItem:
+      type: object
+      required: [part_id, name, description, category]
+      properties:
+        part_id: {type: string}
+        name: {type: string}
+        description: {type: string}
+        category: {type: string}
+
+    CatalogPage:
+      type: object
+      required: [items, limit, offset, has_more]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/CatalogItem"}}
+        limit: {type: integer}
+        offset: {type: integer}
+        has_more: {type: boolean}
 
     ReservationRequest:
       type: object
@@ -457,7 +541,22 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Part of the request fingerprint. Send the same value on retries.
+          description: |
+            HARD deadline (legacy meaning). Flexible lines send null. Part of the
+            request fingerprint: send the same value on retries.
+        max_unit_price_cents:
+          type: integer
+          minimum: 1
+          description: Approved maximum unit price. With currency and latest_acceptable_delivery_at, all or none.
+        currency: {type: string, enum: [USD], description: Approved currency}
+        latest_acceptable_delivery_at:
+          type: string
+          format: date-time
+          description: |
+            Latest acceptable ETA. The seller computes the ETA inside the reserve
+            transaction and rejects with ETA_CHANGED if it is later than this.
+            The three approved-term fields join the request fingerprint only when
+            present, so requests without them hash exactly as in v0.2.
 
     ReservationReply:
       description: "Exactly B's clients/reservations.ReservationReply."
@@ -475,7 +574,11 @@ components:
         reason:
           type: string
           nullable: true
-          enum: [INSUFFICIENT_STOCK, PART_NOT_FOUND, OPERATION_CANCELLED, null]
+          enum: [INSUFFICIENT_STOCK, PART_NOT_FOUND, PRICE_CHANGED, ETA_CHANGED, OPERATION_CANCELLED, null]
+        unit_price_cents:
+          type: integer
+          description: "Only on RESERVED replies (reserve, replay, lookup) for operations reserved WITH approved terms: the actual reserved unit price"
+        currency: {type: string, enum: [USD], description: "Present together with unit_price_cents"}
 
     CancelOperationRequest:
       type: object
@@ -534,7 +637,10 @@ components:
         line_id: {type: string}
         part_id: {type: string}
         quantity: {type: integer}
-        unit_price_cents: {type: integer}
+        unit_price_cents: {type: integer, description: Actual reserved unit price}
+        currency: {type: string, enum: [USD]}
+        max_unit_price_cents: {type: integer, nullable: true, description: Approved maximum (null for legacy reserves)}
+        latest_acceptable_delivery_at: {type: string, format: date-time, nullable: true}
         status: {type: string, enum: [RESERVED, CANCELLED, DELIVERED]}
         delivery_status: {type: string, enum: [PENDING, SHIPPED, DELIVERED, CANCELLED]}
         needed_by: {type: string, format: date-time, nullable: true}
@@ -559,7 +665,7 @@ components:
       type: object
       required: [endpoint]
       properties:
-        endpoint: {type: string, enum: ["*", quotes, reserve, cancel, lookup, delivery]}
+        endpoint: {type: string, enum: ["*", quotes, reserve, cancel, lookup, delivery, catalog]}
         delay_ms: {type: integer, minimum: 0, maximum: 120000, default: 0, description: Sleep before processing}
         error_rate: {type: number, minimum: 0, maximum: 1, default: 0, description: "503 BEFORE any DB change"}
         lost_reply_rate:
@@ -586,18 +692,32 @@ components:
       description: "Invariant: available + reserved + delivered = total (DB CHECK constraint)"
       properties:
         part_id: {type: string}
+        name: {type: string}
         description: {type: string}
+        category: {type: string}
+        listed: {type: boolean, description: Shown by GET /catalog}
         total_quantity: {type: integer}
         available_quantity: {type: integer}
         reserved_quantity: {type: integer}
         delivered_quantity: {type: integer}
         unit_price_cents: {type: integer}
+        currency: {type: string, enum: [USD]}
+        lead_time_hours: {type: number, nullable: true, description: "null = seller DELIVERY_HOURS"}
 
     InventoryUpsert:
       type: object
+      description: |
+        Add stock, create a part, or change stored offer data. Omitted fields keep
+        their stored value. Changing unit_price_cents or lead_time_hours changes the
+        next quote/comparison with no code change. Never touches reservations.
       required: [part_id, add_quantity]
       properties:
         part_id: {type: string}
         add_quantity: {type: integer, minimum: 0}
         description: {type: string}
         unit_price_cents: {type: integer, minimum: 1}
+        name: {type: string}
+        category: {type: string}
+        lead_time_hours: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 8760}
+        reset_lead_time: {type: boolean, default: false, description: Back to the seller default}
+        listed: {type: boolean, description: "New parts default to false (unlisted)"}
