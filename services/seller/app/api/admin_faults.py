@@ -67,7 +67,13 @@ def get_inventory(request: Request, part_id: str | None = None):
 
 @router.post("/inventory", response_model=InventoryItem)
 def restock(body: InventoryUpsert, request: Request):
+    """Add stock, create a part, or change stored offer data. Changing unit_price_cents
+    or lead_time_hours here changes the next quote and comparison with no code change."""
     item = inventory.restock(request.app.state.engine, body.part_id, body.add_quantity, body.description,
-                             body.unit_price_cents)
-    log.info("restock", extra={"part_id": body.part_id, "add_quantity": body.add_quantity})
+                             body.unit_price_cents, name=body.name, category=body.category,
+                             lead_time_hours=body.lead_time_hours, reset_lead_time=body.reset_lead_time,
+                             listed=body.listed)
+    log.info("restock", extra={"part_id": body.part_id, "add_quantity": body.add_quantity,
+                               "unit_price_cents": body.unit_price_cents,
+                               "lead_time_hours": body.lead_time_hours, "reset_lead_time": body.reset_lead_time})
     return item

@@ -29,6 +29,17 @@ def request_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 
+# Optional reserve fields added after keys were already being stored. When absent
+# (None) they are left OUT of the fingerprint, so a request without them hashes
+# exactly as it did before the upgrade: a coordinator retrying a pre-upgrade key
+# still replays instead of getting IDEMPOTENCY_KEY_REUSED.
+OPTIONAL_RESERVE_FIELDS = ("max_unit_price_cents", "currency", "latest_acceptable_delivery_at")
+
+
+def reserve_fingerprint_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in payload.items() if not (k in OPTIONAL_RESERVE_FIELDS and v is None)}
+
+
 @dataclass
 class Lookup:
     """What lookup-by-key should answer.

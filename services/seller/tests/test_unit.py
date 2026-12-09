@@ -7,8 +7,12 @@ from datetime import datetime, timezone
 import pytest
 
 from app.faults import FaultRegistry, FaultRule
-from app.services.idempotency import is_valid_key, lookup_kind, request_hash
-from seed.generate_seed import DEMO_PART, SELLERS, seller_rows, to_sql
+from app.services.idempotency import (
+    is_valid_key, lookup_kind, request_hash, reserve_fingerprint_payload,
+)
+from seed.generate_seed import (
+    CATALOG_METADATA, DEMO_PART, SELLERS, STORY_PARTS, metadata, seller_rows, to_sql,
+)
 
 
 # ---- operation keys / fingerprints -------------------------------------------------
@@ -138,3 +142,52 @@ def test_config_url_forms():
     assert s.sqlalchemy_url == "postgresql+psycopg://seller2_svc:p%40ss%2Fword@pg:5432/seller2_db"
     assert cfg.Settings(seller_id="seller-4").seller_number == 4
     assert cfg.Settings().db_user == "seller1"            # D's role naming (no _svc suffix)
+
+
+# ---- sprint: fingerprint compatibility, seed metadata and story data -----------------------
+def test_legacy_fingerprint_unchanged_by_new_optional_fields():
+    """A request WITHOUT approved terms must hash exactly as the pre-sprint seller hashed it,
+    or a coordinator retrying a pre-upgrade key would get IDEMPOTENCY_KEY_REUSED."""
+    legacy = {"order_id": "o1", "line_id": "l1", "part_id": "PART-0001", "quantity": 2, "needed_by": None}
+    upgraded_dump = {**legacy, "max_unit_price_cents": None, "currency": None, "latest_acceptable_delivery_at": None}
+    assert request_hash(reserve_fingerprint_payload(upgraded_dump)) == request_hash(legacy)
+    with_terms = {**legacy, "max_unit_price_cents": 1000, "currency": "USD",
+                  "latest_acceptable_delivery_at": "2026-12-20T00:00:00Z"}
+    assert request_hash(reserve_fingerprint_payload(with_terms)) != request_hash(legacy)
+    assert request_hash(reserve_fingerprint_payload({**with_terms, "max_unit_price_cents": 1100})) != \
+        request_hash(reserve_fingerprint_payload(with_terms))
+
+
+def test_every_seed_part_has_readable_metadata():
+    for n in range(1, SELLERS + 1):
+        for r in seller_rows(20261124, n, 1.0):
+            assert r.name and r.category and r.description, r.part_id
+            assert r.name not in r.part_id and "fitment" in r.description.lower() or r.part_id == DEMO_PART
+    assert len(CATALOG_METADATA) == 40 and metadata("ADHOC-PART") is None
+
+
+def test_story_data_supports_three_different_policy_outcomes():
+    """Data checks for SCENARIOS.md (NOT a ranking implementation): for the urgent
+    reinforcement bar with a 4-day hard deadline, the fastest seller, the cheapest seller
+    before the deadline and the cheapest seller overall are three different sellers."""
+    lead = {1: 24, 2: 72, 3: 48, 4: 120, 5: 216}          # config/seller-N.env DELIVERY_HOURS
+    offers = STORY_PARTS["PART-0041"][2]
+    in_stock = {s: p for s, (q, p) in offers.items() if q >= 1}
+    on_time = {s: p for s, p in in_stock.items() if lead[s] <= 96}
+    fastest = min(on_time, key=lambda s: lead[s])
+    cheapest_on_time = min(on_time, key=lambda s: on_time[s])
+    cheapest_any = min(in_stock, key=lambda s: in_stock[s])
+    assert len({fastest, cheapest_on_time, cheapest_any}) == 3
+    # out-of-stock and insufficient-quantity cases exist for the story
+    assert offers.keys() >= {1, 2, 3, 4} and STORY_PARTS["PART-0044"][2][1][0] == 0
+    assert STORY_PARTS["PART-0044"][2][3][0] == 1
+
+
+def test_python_eta_mirror_rounds_up_to_the_hour():
+    inv = pytest.importorskip("app.services.inventory")
+    cfg = pytest.importorskip("app.config")
+    s = cfg.Settings(delivery_hours=24)
+    assert inv.estimated_delivery(s, datetime(2026, 12, 8, 10, 0, 0, tzinfo=timezone.utc)) == \
+        datetime(2026, 12, 9, 10, 0, 0, tzinfo=timezone.utc)
+    assert inv.estimated_delivery(s, datetime(2026, 12, 8, 10, 0, 1, tzinfo=timezone.utc)) == \
+        datetime(2026, 12, 9, 11, 0, 0, tzinfo=timezone.utc)

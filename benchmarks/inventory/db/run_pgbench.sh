@@ -25,7 +25,9 @@ OUT="$OUT_DIR/inventory_pgbench_$STAMP.json"
 
 reset_db() {
   psql -qX -d postgres -c "DROP DATABASE IF EXISTS $BENCH_DB" -c "CREATE DATABASE $BENCH_DB" >/dev/null
-  psql -qX -d "$BENCH_DB" -v ON_ERROR_STOP=1 -f "$MIG/001_init.sql" -f "$MIG/002_functions.sql" >/dev/null
+  for f in "$MIG"/[0-9][0-9][0-9]_*.sql; do     # every migration, in order: benchmark the deployed functions
+    psql -qX -d "$BENCH_DB" -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+  done
   # 40 parts with effectively unlimited stock, so throughput isn't cut short by sell-outs
   psql -qX -d "$BENCH_DB" -c "INSERT INTO inventory (part_id, description, unit_price_cents, total_quantity, available_quantity)
     SELECT 'BENCH-' || lpad(g::text, 4, '0'), 'bench', 100, 1000000000, 1000000000 FROM generate_series(1, 40) g" >/dev/null

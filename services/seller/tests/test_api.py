@@ -63,13 +63,36 @@ def test_quote_matches_b(client, stock):
     stock("PART-Q", 5)
     r = client.post("/quotes", json={"part_id": "PART-Q", "quantity": 2, "needed_by": iso(100)})
     assert r.status_code == 200
-    q = as_b(B.Quote, r)
+    q = as_b(B.QuoteV2, r)                                         # price-bearing quote (default)
     assert (q.seller_id, q.part_id, q.available_quantity) == ("seller-1", "PART-Q", 5)
+    assert (q.unit_price_cents, q.currency) == (1000, "USD")
     eta_hours = (q.estimated_delivery_at - now()).total_seconds() / 3600
-    assert 47 < eta_hours < 49                                     # DELIVERY_HOURS=48
-    unknown = as_b(B.Quote, client.post("/quotes", json={"part_id": "NOPE", "quantity": 1, "needed_by": iso(5)}))
-    assert unknown.available_quantity == 0
+    assert 47.9 < eta_hours <= 49                                  # DELIVERY_HOURS=48, rounded up to the hour
+    assert q.estimated_delivery_at.minute == q.estimated_delivery_at.second == 0
+    assert abs((q.quoted_at - now()).total_seconds()) < 60
+    unknown = as_b(B.QuoteV2, client.post("/quotes", json={"part_id": "NOPE", "quantity": 1, "needed_by": iso(5)}))
+    assert (unknown.available_quantity, unknown.unit_price_cents) == (0, None)
     assert stock("PART-Q")["available_quantity"] == 5              # quoting holds nothing
+
+
+def test_quote_legacy_shape_when_price_fields_off(settings, db, stock):
+    """QUOTE_PRICE_FIELDS=false: exactly the pre-sprint shape, so B's current parser accepts it."""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    stock("PART-Q", 5)
+    with TestClient(create_app(settings.model_copy(update={"quote_price_fields": False}),
+                               run_startup=False)) as legacy:
+        r = legacy.post("/quotes", json={"part_id": "PART-Q", "quantity": 1, "needed_by": iso(100)})
+    assert set(r.json()) == {"seller_id", "part_id", "available_quantity", "estimated_delivery_at"}
+    assert as_b(B.Quote, r).available_quantity == 5
+
+
+def test_needed_by_never_rejects_a_quote(client, stock):
+    stock("PART-Q", 5)
+    r = client.post("/quotes", json={"part_id": "PART-Q", "quantity": 1, "needed_by": iso(1)})  # 1 h < 48 h lead
+    assert r.status_code == 200 and r.json()["available_quantity"] == 5
 
 
 def test_quote_rejects_naive_datetime(client):
@@ -275,6 +298,219 @@ def test_delivery_of_cancelled_reservation_is_409(client, stock):
 def test_delivery_unknown_404(client):
     assert client.get(f"/reservations/{uuid.uuid4()}/delivery").status_code == 404
     assert client.get("/reservations/not-a-uuid/delivery").status_code == 404
+
+
+# ---- catalog (C-01) -------------------------------------------------------------------------
+def _catalog_part(client, part, name, category, listed=True):
+    r = client.post("/admin/inventory", headers=ADMIN, json={
+        "part_id": part, "add_quantity": 3, "name": name, "category": category, "listed": listed,
+        "description": f"{name}. Sample part."})
+    assert r.status_code == 200, r.text
+
+
+def test_catalog_lists_metadata_only_sorted_and_paged(client):
+    _catalog_part(client, "PART-0102", "Front bumper cover", "Bumpers & grilles")
+    _catalog_part(client, "PART-0101", "Hood latch", "Hardware")
+    _catalog_part(client, "PART-0103", "Bumper retainer clip kit", "Fasteners & clips")
+    _catalog_part(client, "DEMO-HIDDEN", "Test-only part", "Hardware", listed=False)
+    stock_only = client.post("/admin/inventory", headers=ADMIN, json={"part_id": "ADHOC", "add_quantity": 1})
+    assert stock_only.json()["listed"] is False                  # ad-hoc test parts stay out of the catalog
+
+    page = as_b(B.CatalogPage, client.get("/catalog"))
+    assert [i.part_id for i in page.items] == ["PART-0101", "PART-0102", "PART-0103"]
+    assert (page.limit, page.offset, page.has_more) == (20, 0, False)
+    first = client.get("/catalog", params={"limit": 2}).json()
+    assert [i["part_id"] for i in first["items"]] == ["PART-0101", "PART-0102"] and first["has_more"]
+    second = client.get("/catalog", params={"limit": 2, "offset": 2}).json()
+    assert [i["part_id"] for i in second["items"]] == ["PART-0103"] and not second["has_more"]
+    assert not {"available_quantity", "unit_price_cents"} & set(first["items"][0])   # no stock/price
+
+
+def test_catalog_search_and_category(client):
+    _catalog_part(client, "PART-0102", "Front bumper cover", "Bumpers & grilles")
+    _catalog_part(client, "PART-0103", "Bumper retainer clip kit", "Fasteners & clips")
+    _catalog_part(client, "PART-0101", "Hood latch", "Hardware")
+    ids = lambda r: [i["part_id"] for i in r.json()["items"]]
+    assert ids(client.get("/catalog", params={"search": "BUMPER"})) == ["PART-0102", "PART-0103"]
+    assert ids(client.get("/catalog", params={"search": "0101"})) == ["PART-0101"]
+    assert ids(client.get("/catalog", params={"category": "fasteners & CLIPS"})) == ["PART-0103"]
+    assert ids(client.get("/catalog", params={"search": "bumper", "category": "Hardware"})) == []
+    assert ids(client.get("/catalog", params={"search": "100%"})) == []          # LIKE wildcards are literal
+    assert ids(client.get("/catalog", params={"search": "_"})) == []
+
+
+def test_catalog_bounds_are_validated(client):
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}, {"search": "x" * 101}):
+        r = client.get("/catalog", params=params)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR", params
+
+
+def test_catalog_outage_is_injectable(client):
+    client.post("/admin/faults", json={"endpoint": "catalog", "error_rate": 1, "remaining": 1}, headers=ADMIN)
+    assert client.get("/catalog").status_code == 503             # lets the order service test incomplete=true
+    assert client.get("/catalog").status_code == 200
+
+
+# ---- stored offer data drives quotes (C-01, T13) ----------------------------------------------
+def test_price_and_lead_time_changes_reach_the_next_quote(client, stock):
+    stock("PART-Q", 5)
+    q = lambda: client.post("/quotes", json={"part_id": "PART-Q", "quantity": 1, "needed_by": iso(100)}).json()
+    before = q()
+    client.post("/admin/inventory", headers=ADMIN,
+                json={"part_id": "PART-Q", "add_quantity": 0, "unit_price_cents": 1234, "lead_time_hours": 2})
+    after = q()
+    assert (before["unit_price_cents"], after["unit_price_cents"]) == (1000, 1234)
+    hours = lambda x: (datetime.fromisoformat(x["estimated_delivery_at"]) - now()).total_seconds() / 3600
+    assert 47 < hours(before) <= 49 and 1 < hours(after) <= 3
+    client.post("/admin/inventory", headers=ADMIN, json={"part_id": "PART-Q", "add_quantity": 0,
+                                                         "reset_lead_time": True})
+    assert 47 < hours(q()) <= 49
+    assert stock("PART-Q")["available_quantity"] == 5            # data changes never touch stock
+
+
+# ---- conditional reservation (C-03) -----------------------------------------------------------
+def approved(part="PART-T1", qty=1, max_price=1000, latest_hours=240, needed_by_hours=None, **kw):
+    b = body(part=part, qty=qty, needed_by_hours=needed_by_hours, **kw)
+    b.update({"max_unit_price_cents": max_price, "currency": "USD", "latest_acceptable_delivery_at": iso(latest_hours)})
+    return b
+
+
+def reserve_approved(client, key, **kw):
+    return client.post("/reservations", json=approved(**kw), headers={"Idempotency-Key": key})
+
+
+def test_approved_reserve_reports_actual_price(client, stock):
+    stock("PART-T1", 5)
+    r = reserve_approved(client, "a1", qty=2)
+    assert r.status_code == 201
+    rep = as_b(B.ReservationReplyV2, r)
+    assert (rep.status, rep.unit_price_cents, rep.currency) == ("RESERVED", 1000, "USD")
+    view = client.get(f"/reservations/{rep.reservation_id}").json()
+    assert (view["max_unit_price_cents"], view["currency"], view["needed_by"]) == (1000, "USD", None)
+    assert stock("PART-T1")["available_quantity"] == 3
+    look = as_b(B.ReservationReplyV2, client.get("/reservations/by-key/a1"))
+    assert look.unit_price_cents == 1000                         # reconciliation sees the same facts
+
+
+def test_price_above_approval_is_rejected_without_taking_stock(client, stock):
+    stock("PART-T1", 5)
+    client.post("/admin/inventory", headers=ADMIN, json={"part_id": "PART-T1", "add_quantity": 0,
+                                                         "unit_price_cents": 1100})
+    r = reserve_approved(client, "a1")
+    rej = as_b(B.ReservationReplyV2, r)
+    assert r.status_code == 409 and (rej.status, rej.reason, rej.reservation_id) == ("REJECTED", "PRICE_CHANGED", None)
+    assert stock("PART-T1")["available_quantity"] == 5
+    client.post("/admin/inventory", headers=ADMIN, json={"part_id": "PART-T1", "add_quantity": 0,
+                                                         "unit_price_cents": 900})
+    assert reserve_approved(client, "a1").json()["reason"] == "PRICE_CHANGED"   # definitive for this key
+    cheaper = reserve_approved(client, "a2")                                    # new attempt, cheaper: fine
+    assert cheaper.status_code == 201 and cheaper.json()["unit_price_cents"] == 900
+
+
+def test_eta_later_than_approval_is_rejected(client, stock):
+    stock("PART-T1", 5)
+    r = reserve_approved(client, "a1", latest_hours=24)          # seller lead time is 48 h
+    assert r.status_code == 409 and r.json()["reason"] == "ETA_CHANGED"
+    assert stock("PART-T1")["available_quantity"] == 5
+
+
+def test_stock_reason_wins_and_unknown_part(client, stock):
+    stock("PART-T1", 1)
+    assert reserve_approved(client, "a1", qty=2, max_price=1).json()["reason"] == "INSUFFICIENT_STOCK"
+    assert reserve_approved(client, "a2", part="NOPE").json()["reason"] == "PART_NOT_FOUND"
+
+
+def test_approved_replay_survives_later_price_change(client, stock):
+    stock("PART-T1", 5)
+    first = reserve_approved(client, "a1").json()
+    client.post("/admin/inventory", headers=ADMIN, json={"part_id": "PART-T1", "add_quantity": 0,
+                                                         "unit_price_cents": 5000})
+    again = reserve_approved(client, "a1")
+    assert again.status_code == 200 and again.json()["reservation_id"] == first["reservation_id"]
+    assert again.json()["unit_price_cents"] == 1000              # the price actually reserved
+    changed = reserve_approved(client, "a1", max_price=1200)
+    assert changed.status_code == 409 and changed.json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+
+def test_partial_terms_and_other_currencies_are_422(client, stock):
+    stock("PART-T1", 5)
+    b = approved()
+    del b["currency"]
+    assert client.post("/reservations", json=b, headers={"Idempotency-Key": "p1"}).status_code == 422
+    assert client.post("/reservations", json={**approved(), "currency": "EUR"},
+                       headers={"Idempotency-Key": "p2"}).status_code == 422
+    assert stock("PART-T1")["available_quantity"] == 5
+
+
+def test_legacy_reserve_reply_shape_is_unchanged(client, stock):
+    """No approved terms -> the exact pre-sprint reply, parseable by B's current model."""
+    stock("PART-T1", 5)
+    r = reserve(client, "k1")
+    assert "unit_price_cents" not in r.json() and "currency" not in r.json()
+    as_b(B.ReservationReply, r)
+    as_b(B.ReservationReply, client.get("/reservations/by-key/k1"))
+
+
+def test_approved_last_unit_race(settings, db, stock):
+    from app.services import inventory
+    stock("PART-LAST", 1)
+    latest = iso(240)
+
+    def go(i):
+        return inventory.reserve(db, settings, f"ar-{i}", {
+            "order_id": "o", "line_id": "l", "part_id": "PART-LAST", "quantity": 1, "needed_by": None,
+            "max_unit_price_cents": 1000, "currency": "USD", "latest_acceptable_delivery_at": latest})
+
+    with ThreadPoolExecutor(max_workers=25) as pool:
+        outs = list(pool.map(go, range(25)))
+    assert [o.result for o in outs].count("RESERVED") == 1
+    assert {o.error_code for o in outs if o.result == "REJECTED"} == {"INSUFFICIENT_STOCK"}
+    assert stock("PART-LAST")["available_quantity"] == 0
+
+
+def test_pre_upgrade_key_still_replays(client, stock, db):
+    """A key stored by the pre-sprint seller (old fingerprint) replays after the upgrade."""
+    import json as _json
+
+    from sqlalchemy import text
+
+    from app.schemas import ReservationRequest
+    from app.services.idempotency import request_hash
+
+    stock("PART-T1", 5)
+    # Exactly what the pre-sprint seller fingerprinted: its 5-field model, dumped in JSON mode.
+    legacy_payload = {k: v for k, v in ReservationRequest(**body(needed_by_hours=240)).model_dump(mode="json").items()
+                      if k in ("order_id", "line_id", "part_id", "quantity", "needed_by")}
+    with db.begin() as conn:     # what seller_reserve v2 wrote, with the v2 fingerprint
+        conn.execute(text(
+            "SELECT * FROM seller_reserve('old-key', :h, CAST(:b AS jsonb), 'o1', 'l1', 'PART-T1', 1,"
+            " CAST(:nb AS timestamptz), now() + interval '48 hour', gen_random_uuid())"),
+            {"h": request_hash(legacy_payload), "b": _json.dumps(legacy_payload, sort_keys=True), "nb": iso(240)})
+    r = reserve(client, "old-key", needed_by_hours=240)
+    assert r.status_code == 200 and r.headers["Idempotent-Replayed"] == "true"
+
+
+# ---- seed data (C-02) ----------------------------------------------------------------------
+def test_seed_apply_and_metadata_sync_never_touch_stock(db):
+    from sqlalchemy import text
+
+    from seed.generate_seed import apply, sync_metadata
+
+    assert apply(db, 20261124, 1, 1.15) > 0
+    with db.begin() as conn:     # simulate live use + an old pre-rename name
+        conn.execute(text("UPDATE inventory SET available_quantity = available_quantity - 1,"
+                          " reserved_quantity = reserved_quantity + 1 WHERE part_id = 'PART-0041'"))
+        conn.execute(text("UPDATE inventory SET name = 'Hex Fuse', description = 'Hex Fuse' WHERE part_id = 'PART-0002'"))
+        before = dict(conn.execute(text("SELECT part_id, available_quantity || '/' || unit_price_cents"
+                                        " FROM inventory")).all())
+    assert apply(db, 20261124, 1, 1.15) == 0                     # restart: nothing re-inserted
+    assert sync_metadata(db, 20261124, 1) == 1                   # only the stale name changes
+    assert sync_metadata(db, 20261124, 1) == 0                   # idempotent
+    with db.connect() as conn:
+        after = dict(conn.execute(text("SELECT part_id, available_quantity || '/' || unit_price_cents"
+                                       " FROM inventory")).all())
+        name = conn.execute(text("SELECT name FROM inventory WHERE part_id = 'PART-0002'")).scalar()
+    assert after == before and name == "Front bumper impact bar"
 
 
 # ---- faults / admin ---------------------------------------------------------------------

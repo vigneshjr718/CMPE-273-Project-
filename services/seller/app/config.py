@@ -17,7 +17,14 @@ class Settings(BaseSettings):
     delivery_hours: float = Field(48, gt=0, le=24 * 60, description="Hours from reservation to estimated delivery")
     price_multiplier: float = Field(1.0, gt=0)
 
-    # Seed data
+    # Price-bearing quotes (sprint contract): adds unit_price_cents, currency and
+    # quoted_at to POST /quotes. B's pre-sprint quote parser rejects unknown fields
+    # (extra="forbid"), so set this to false if sellers are deployed BEFORE the
+    # coordinator's updated parser; turn it on together with that coordinator.
+    quote_price_fields: bool = True
+
+    # Seed data. Startup inserts missing rows and refreshes catalog METADATA of seed
+    # parts (name/description/category); it never changes stock, prices or reservations.
     seed_on_startup: bool = True
     seed_base: int = 20261124  # fixed -> reproducible inventory
 

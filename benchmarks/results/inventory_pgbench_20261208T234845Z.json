@@ -1,0 +1,24 @@
+{
+  "benchmark": "inventory_pgbench", "timestamp": "20261208T234845Z",
+  "hardware": {"cpus": 2, "memory": "7.8 GiB", "host": "Linux 6.18.44-fc-v1401 x86_64", "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)"},
+  "duration_s": 10, "repetitions": 3, "runs": [
+    {"workload": "reserve_uniform", "clients": 1, "rep": 1, "transactions": 29801, "tps": 2981.992074, "latency_avg_ms": 0.335, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 1, "rep": 2, "transactions": 28525, "tps": 2854.223094, "latency_avg_ms": 0.350, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 1, "rep": 3, "transactions": 30690, "tps": 3070.844349, "latency_avg_ms": 0.326, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 8, "rep": 1, "transactions": 49338, "tps": 4947.761594, "latency_avg_ms": 1.617, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 8, "rep": 2, "transactions": 49670, "tps": 4985.590269, "latency_avg_ms": 1.605, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 8, "rep": 3, "transactions": 54063, "tps": 5427.675271, "latency_avg_ms": 1.474, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 32, "rep": 1, "transactions": 58538, "tps": 5921.039323, "latency_avg_ms": 5.404, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 32, "rep": 2, "transactions": 55419, "tps": 5617.550998, "latency_avg_ms": 5.696, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_uniform", "clients": 32, "rep": 3, "transactions": 56338, "tps": 5703.728279, "latency_avg_ms": 5.610, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 1, "rep": 1, "transactions": 23048, "tps": 2306.717343, "latency_avg_ms": 0.434, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 1, "rep": 2, "transactions": 22607, "tps": 2262.445930, "latency_avg_ms": 0.442, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 1, "rep": 3, "transactions": 22774, "tps": 2279.237978, "latency_avg_ms": 0.439, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 8, "rep": 1, "transactions": 41271, "tps": 4143.421351, "latency_avg_ms": 1.931, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 8, "rep": 2, "transactions": 41715, "tps": 4185.168341, "latency_avg_ms": 1.912, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 8, "rep": 3, "transactions": 44761, "tps": 4491.552287, "latency_avg_ms": 1.781, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 32, "rep": 1, "transactions": 41917, "tps": 4238.113274, "latency_avg_ms": 7.551, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 32, "rep": 2, "transactions": 44174, "tps": 4474.475062, "latency_avg_ms": 7.152, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0},
+    {"workload": "reserve_approved", "clients": 32, "rep": 3, "transactions": 45115, "tps": 4574.045962, "latency_avg_ms": 6.996, "latency_stddev_ms": null, "failed": 0, "invariant_violations": 0}
+  ]
+}
