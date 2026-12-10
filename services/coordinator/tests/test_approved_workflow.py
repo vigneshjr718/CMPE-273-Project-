@@ -193,3 +193,39 @@ async def test_scheduler_parks_changed_plan_but_preserves_other_reservations(ses
     async with sessions() as session:
         job = await session.get(WorkflowJob, 'ord-approved')
         assert job.next_run_at is None and job.last_error == 'MANUAL_REVIEW_REQUIRED'
+
+
+@pytest.mark.parametrize("flexible", [False, True])
+@pytest.mark.parametrize("changed", [False, True])
+async def test_real_approved_events_match_contract_and_publish(sessions, now, flexible, changed):
+    import json
+    from pathlib import Path
+    from jsonschema import Draft202012Validator, FormatChecker
+    from app.outbox.publisher import OutboxRelay
+    from test_outbox import no_lock, RecordingPublisher
+
+    c, seller, _ = await start(sessions, now, flexible=flexible)
+    if changed:
+        seller.reject_parts.add("part-0")
+    await c.run_order("ord-approved")
+    schema = json.loads((Path(__file__).resolve().parents[3] /
+                         "contracts/events/workflow.events.schema.json").read_text())
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    async with sessions() as session:
+        events = list(await session.scalars(select(OutboxEvent).order_by(OutboxEvent.state_version)))
+    saved = [event.payload for event in events]
+    for event in saved:
+        validator.validate(event)
+    assert not validator.is_valid({**saved[0], "schema_version": 3})
+    assert not validator.is_valid({**saved[0], "schema_version": 1})
+    from copy import deepcopy
+    malformed = deepcopy(saved[0])
+    malformed["payload"]["lines"][0].pop("approved_seller_id")
+    assert not validator.is_valid(malformed)
+    assert saved[-1]["event_type"] == ("line.plan_changed" if changed else "line.reserved")
+    publisher = RecordingPublisher()
+    assert await OutboxRelay(sessions, publisher, lock=no_lock).run_once() == len(saved)
+    assert [json.loads(record.value) for record in publisher.records] == saved
+    async with sessions() as session:
+        assert all(event.published_at is not None for event in await session.scalars(select(OutboxEvent)))

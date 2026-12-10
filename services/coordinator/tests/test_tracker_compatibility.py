@@ -178,6 +178,5 @@ def test_event_catalog_matches_producer_literals():
                     r"(?:workflow|line)\.[a-z_]+|reconciliation\.required", node.value
                 ):
                     emitted.add(node.value)
-    # Legacy shared schema remains v1; new v2 event is documented in SOURCING.md.
-    assert emitted - {"line.plan_changed"} == catalog
+    assert emitted == catalog
     assert "line.plan_changed" in emitted

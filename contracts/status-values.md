@@ -1,6 +1,6 @@
 # Coordinator status and event semantics
 
-B's current producer behavior, published for A/C/D review, November 22, 2026.
+B's current producer behavior, published for A/C/D review, updated December 10, 2026.
 This records the implementation; it does not claim other owners approved a new
 wire contract. JSON schemas: [workflow.events](events/workflow.events.schema.json)
 and [current order.created input](events/order.created.schema.json).
@@ -14,6 +14,7 @@ event name, timestamp, or attempt outcome.
 | Status | Meaning |
 | --- | --- |
 | PENDING | Acceptance transaction committed; no Saga execution required yet. |
+| PLAN_CHANGED | Approved terms cannot be honored; customer action required. Existing reservations on other lines remain valid. |
 | PROCESSING | Quoting, reserving or replacement work in progress. |
 | RESERVED | Every line RESERVED or DELIVERED; at least one still RESERVED. |
 | PARTIALLY_RESERVED | Lines RESERVED/DELIVERED/UNFULFILLED, including at least one RESERVED and one UNFULFILLED. |
@@ -22,7 +23,8 @@ event name, timestamp, or attempt outcome.
 | UNFULFILLED | Every line UNFULFILLED. |
 | RECONCILIATION_REQUIRED | Uncertain line/cancellation, exhausted recovery, unavailable quotes, or known late/unconfirmed overdue reservation requiring attention. |
 
-Reconciliation/late-reservation reasons take precedence in aggregation. Delivery
+Reconciliation/late-reservation reasons take precedence in aggregation.
+Otherwise PLAN_CHANGED takes precedence over normal reservation/fulfillment states. Delivery
 after the deadline is still delivery: `DELIVERED_AFTER_DEADLINE` preserves lateness
 without changing a fully delivered order into an undelivered one.
 
@@ -31,6 +33,7 @@ without changing a fully delivered order into an undelivered one.
 | State | Presentation |
 | --- | --- |
 | PENDING | Waiting for allocation. |
+| PLAN_CHANGED | Approved seller or terms changed; automatic allocation is parked for manual review. |
 | QUOTING | Finding an eligible seller. |
 | RESERVING | A saved attempt is being sent; success is not established. |
 | RESERVED | Reservation confirmed; delivery not established. |
@@ -69,6 +72,10 @@ the successor first appears in `line.reserving` with `replaces_attempt_id`.
   Delivery/cancellation errors have separate fields; do not substitute error
   names for a closed reason enum. Unknown reasons should display generically.
 - `terminal`: every line DELIVERED or UNFULFILLED. `pending`: its inverse.
+  PLAN_CHANGED therefore remains pending; display an action-required message,
+  not a normal processing spinner. Do not erase other lines' confirmed reservations.
+  Re-approval is outside the current scope; another order.created is not a
+  supported re-approval mechanism.
 - `reconciliation_required`: uncertainty/attention state or known late/unconfirmed
   overdue reservation. This does not mean that a terminal delivery was undone.
 - Recommended `replaced`: a terminally cancelled predecessor **and a confirmed
@@ -78,7 +85,8 @@ the successor first appears in `line.reserving` with `replaces_attempt_id`.
 
 ## Workflow event catalog
 
-Every event has UUID event_id, schema_version=1, producer=coordinator,
+Every event has UUID event_id, schema_version=1 (legacy orders) or 2 (approved
+sourcing orders), producer=coordinator,
 timezone-aware occurred_at, top-level order_id, positive per-order state_version
 and payload.status. The Kafka key is exact UTF-8 order_id. Events use the saved
 outbox envelope/ID unchanged on retry; at-least-once delivery is intentional.
@@ -87,6 +95,7 @@ outbox envelope/ID unchanged on retry; at-least-once delivery is intentional.
 | --- | --- |
 | workflow.accepted | PENDING, accepted input lines copied into payload.lines. |
 | workflow.started | PROCESSING; no line/attempt fields required. |
+| line.plan_changed | Approved terms cannot be honored; line and order PLAN_CHANGED. A definitive seller rejection such as PRICE_CHANGED takes no stock for that attempt. |
 | line.quoting | Line QUOTING; attempt_id may be null. |
 | line.reserving | New attempt saved before HTTP call; IN_PROGRESS. |
 | line.reserved | Confirmed attempt RESERVED, including recovered original. |
@@ -108,7 +117,12 @@ outbox envelope/ID unchanged on retry; at-least-once delivery is intentional.
 Line events carry line_id, part_id, line_status, status and nullable attempt_id.
 Quantity/ETA/reservation fields are not present on every reconciliation event;
 absence is not an instruction to erase known values. Explicit null can clear a
-value. Only workflow.accepted carries the original complete list of lines; a
+value. V2 acceptance lines include the approved policy, timing mode, preferred date,
+nullable hard deadline, approved seller, maximum unit price, USD currency and
+latest acceptable delivery time. V2 line events carry those approved terms;
+unit_price_cents is the actual reserved price when known and remains separate
+from max_unit_price_cents. V1 acceptance lines retain their original shape.
+Only workflow.accepted carries the original complete list of lines; a
 version gap can leave line/attempt history incomplete until replay/rebuild.
 
 ## Responses to D's topic proposal

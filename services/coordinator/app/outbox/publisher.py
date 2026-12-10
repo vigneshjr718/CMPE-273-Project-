@@ -38,10 +38,13 @@ def encode_record(row: OutboxEvent) -> OutgoingRecord:
     envelope = row.payload
     expected = {"event_id": row.event_id, "order_id": row.order_id,
                 "state_version": row.state_version, "event_type": row.event_type,
-                "producer": "coordinator", "schema_version": 1}
+                "producer": "coordinator"}
     if not isinstance(envelope, dict) or any(envelope.get(k) != v
                                              for k, v in expected.items()):
         raise OutboxDataError("saved event envelope disagrees with its outbox row")
+    version = envelope.get("schema_version")
+    if type(version) is not int or version not in (1, 2):
+        raise OutboxDataError("saved event has an unsupported schema version")
     if not row.topic or not row.topic.strip():
         raise OutboxDataError("saved event has no destination topic")
     return OutgoingRecord(
