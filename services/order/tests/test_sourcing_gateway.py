@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -11,7 +12,6 @@ from app.main import create_app
 from app.models import OutboxEvent, SourcingPlan
 from app.schemas import (
     SourcingCompareResponse,
-    SourcingExclusion,
     SourcingOption,
     SourcingOptionLine,
 )
@@ -50,7 +50,7 @@ def approved_option() -> SourcingOption:
                 part_id="PART-0002",
                 quantity=1,
                 preferred_by=preferred,
-                hard_deadline=preferred,
+                hard_deadline=delivery,
                 policy="fastest_by_deadline",
                 seller_id="seller-1",
                 unit_price_cents=12000,
@@ -72,6 +72,7 @@ def comparison_response() -> SourcingCompareResponse:
 
 def compare_body():
     preferred = datetime.now(timezone.utc) + timedelta(days=5)
+    deadline = preferred + timedelta(days=1)
 
     return {
         "lines": [
@@ -80,7 +81,7 @@ def compare_body():
                 "part_id": "PART-0002",
                 "quantity": 1,
                 "preferred_by": preferred.isoformat(),
-                "hard_deadline": preferred.isoformat(),
+                "hard_deadline": deadline.isoformat(),
             }
         ],
         "line_policies": {
@@ -393,4 +394,145 @@ async def test_same_key_replays_after_plan_expiry(
             assert (
                 replay.json()["order_id"]
                 == first.json()["order_id"]
+            )
+
+
+async def test_invalid_validated_terms_create_no_order_or_outbox(
+    sourcing_app,
+    monkeypatch,
+):
+    import app.main as main_module
+
+    async def fake_compare(client, settings, request):
+        return comparison_response()
+
+    async def fake_validate(client, settings, option):
+        option.lines[0].unit_price_cents = 0
+        return option
+
+    monkeypatch.setattr(
+        main_module,
+        "require_customer",
+        fake_customer,
+    )
+    monkeypatch.setattr(
+        main_module,
+        "coordinator_compare",
+        fake_compare,
+    )
+    monkeypatch.setattr(
+        main_module,
+        "coordinator_validate",
+        fake_validate,
+    )
+
+    async with sourcing_app.router.lifespan_context(
+        sourcing_app
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=sourcing_app),
+            base_url="http://test",
+        ) as client:
+            comparison = await client.post(
+                "/sourcing/compare",
+                json=compare_body(),
+            )
+
+            plan_id = comparison.json()["plan_id"]
+
+            response = await client.post(
+                "/orders",
+                json={
+                    "plan_id": plan_id,
+                    "option_id": "custom",
+                },
+                headers={
+                    "Idempotency-Key": "invalid-terms-key",
+                },
+            )
+
+            assert response.status_code == 502
+
+            async with sourcing_app.state.sessions() as session:
+                outbox_rows = list(
+                    (
+                        await session.scalars(
+                            select(OutboxEvent)
+                        )
+                    ).all()
+                )
+
+                assert len(outbox_rows) == 0
+
+
+async def test_parallel_same_key_confirmations_replay_one_order(
+    sourcing_app,
+    monkeypatch,
+):
+    import app.main as main_module
+
+    async def fake_compare(client, settings, request):
+        return comparison_response()
+
+    async def fake_validate(client, settings, option):
+        await asyncio.sleep(0.05)
+        return option
+
+    monkeypatch.setattr(
+        main_module,
+        "require_customer",
+        fake_customer,
+    )
+    monkeypatch.setattr(
+        main_module,
+        "coordinator_compare",
+        fake_compare,
+    )
+    monkeypatch.setattr(
+        main_module,
+        "coordinator_validate",
+        fake_validate,
+    )
+
+    async with sourcing_app.router.lifespan_context(
+        sourcing_app
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=sourcing_app),
+            base_url="http://test",
+        ) as client:
+            comparison = await client.post(
+                "/sourcing/compare",
+                json=compare_body(),
+            )
+
+            plan_id = comparison.json()["plan_id"]
+
+            confirm_body = {
+                "plan_id": plan_id,
+                "option_id": "custom",
+            }
+
+            headers = {
+                "Idempotency-Key": "parallel-key-1",
+            }
+
+            first, second = await asyncio.gather(
+                client.post(
+                    "/orders",
+                    json=confirm_body,
+                    headers=headers,
+                ),
+                client.post(
+                    "/orders",
+                    json=confirm_body,
+                    headers=headers,
+                ),
+            )
+
+            assert first.status_code == 202
+            assert second.status_code == 202
+            assert (
+                first.json()["order_id"]
+                == second.json()["order_id"]
             )

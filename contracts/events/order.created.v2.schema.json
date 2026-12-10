@@ -91,8 +91,7 @@
           "enum": [
             "fastest_by_deadline",
             "cheapest_by_deadline",
-            "cheapest_flexible",
-            "custom"
+            "cheapest_flexible"
           ]
         },
         "timing_mode": {
@@ -121,7 +120,8 @@
         },
         "max_unit_price_cents": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "maximum": 100000000
         },
         "currency": {
           "type": "string",

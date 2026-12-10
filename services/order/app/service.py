@@ -217,6 +217,20 @@ async def accept_order(
 
 
 def _validate_complete_option(option: SourcingOption):
+    valid_line_policies = {
+        "fastest_by_deadline",
+        "cheapest_by_deadline",
+        "cheapest_flexible",
+    }
+
+    valid_option_policies = valid_line_policies | {"custom"}
+
+    if option.policy not in valid_option_policies:
+        raise HTTPException(
+            status_code=502,
+            detail="INVALID_COORDINATOR_RESPONSE",
+        )
+
     if not option.complete:
         raise HTTPException(
             status_code=409,
@@ -224,16 +238,54 @@ def _validate_complete_option(option: SourcingOption):
         )
 
     for line in option.lines:
+        if line.policy not in valid_line_policies:
+            raise HTTPException(
+                status_code=502,
+                detail="INVALID_COORDINATOR_RESPONSE",
+            )
+
+        if (
+            line.unit_price_cents is None
+            or line.unit_price_cents < 1
+            or line.unit_price_cents > 100_000_000
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="INVALID_COORDINATOR_RESPONSE",
+            )
+
         if (
             line.seller_id is None
-            or line.unit_price_cents is None
             or line.currency != "USD"
             or line.estimated_delivery_at is None
         ):
             raise HTTPException(
-                status_code=409,
-                detail="PLAN_INCOMPLETE",
+                status_code=502,
+                detail="INVALID_COORDINATOR_RESPONSE",
             )
+
+        if line.policy == "cheapest_flexible":
+            if line.hard_deadline is not None:
+                raise HTTPException(
+                    status_code=502,
+                    detail="INVALID_COORDINATOR_RESPONSE",
+                )
+
+        else:
+            if line.hard_deadline is None:
+                raise HTTPException(
+                    status_code=502,
+                    detail="INVALID_COORDINATOR_RESPONSE",
+                )
+
+            if (
+                line.estimated_delivery_at
+                > line.hard_deadline
+            ):
+                raise HTTPException(
+                    status_code=502,
+                    detail="INVALID_COORDINATOR_RESPONSE",
+                )
 
 
 async def accept_sourcing_order(

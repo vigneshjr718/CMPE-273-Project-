@@ -90,7 +90,14 @@ class OrderCreatedEvent(ContractModel):
     payload: OrderCreatedPayload
 
 
-SourcingPolicy = Literal[
+LinePolicy = Literal[
+    "fastest_by_deadline",
+    "cheapest_by_deadline",
+    "cheapest_flexible",
+]
+
+
+OptionPolicy = Literal[
     "fastest_by_deadline",
     "cheapest_by_deadline",
     "cheapest_flexible",
@@ -111,7 +118,7 @@ class SourcingCompareRequest(ContractModel):
         min_length=1,
         max_length=20,
     )
-    line_policies: dict[Identifier, SourcingPolicy] = Field(
+    line_policies: dict[Identifier, LinePolicy] = Field(
         default_factory=dict,
     )
 
@@ -140,21 +147,46 @@ class SourcingOptionLine(ContractModel):
     quantity: int = Field(strict=True, gt=0, le=10000)
     preferred_by: AwareDatetime
     hard_deadline: AwareDatetime | None = None
-    policy: SourcingPolicy
+    policy: LinePolicy
     seller_id: Identifier | None = None
     unit_price_cents: int | None = Field(
         default=None,
         strict=True,
-        ge=0,
+        gt=0,
+        le=100_000_000,
     )
     currency: Literal["USD"] | None = None
     estimated_delivery_at: AwareDatetime | None = None
     reason_code: str | None = None
 
+    @model_validator(mode="after")
+    def validate_timing(self):
+        if self.policy == "cheapest_flexible":
+            if self.hard_deadline is not None:
+                raise ValueError(
+                    "Flexible lines must have null hard_deadline"
+                )
+
+        else:
+            if self.hard_deadline is None:
+                raise ValueError(
+                    "Hard-policy lines require hard_deadline"
+                )
+
+            if (
+                self.estimated_delivery_at is not None
+                and self.estimated_delivery_at > self.hard_deadline
+            ):
+                raise ValueError(
+                    "estimated delivery must be on or before hard deadline"
+                )
+
+        return self
+
 
 class SourcingOption(ContractModel):
     option_id: Identifier
-    policy: SourcingPolicy
+    policy: OptionPolicy
     complete: bool
     currency: Literal["USD"] | None = None
     parts_subtotal_cents: int | None = Field(
@@ -182,7 +214,7 @@ class SourcingOption(ContractModel):
 
 class SourcingExclusion(ContractModel):
     seller_id: Identifier
-    policy: SourcingPolicy | None = None
+    policy: LinePolicy | None = None
     code: str
 
 
