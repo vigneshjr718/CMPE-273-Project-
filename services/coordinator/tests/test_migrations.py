@@ -211,3 +211,27 @@ async def test_scheduler_upgrade_backfills_jobs_without_changing_saved_evidence(
             assert (await session.get(OutboxEvent,"saved-outgoing")).payload=={"saved":"unchanged"}
     finally:
         await engine.dispose()
+
+
+async def test_approved_request_migration_preserves_evidence_and_blocks_destructive_downgrade(migrated_database):
+    from app.models import AttemptRequest, LineAttempt
+    engine = create_async_engine(migrated_database)
+    sessions = async_sessionmaker(engine)
+    try:
+        async with sessions.begin() as session:
+            session.add(Workflow(order_id='ord-v2', payload={'approved': 'unchanged'}))
+            await session.flush()
+            session.add(LineAttempt(attempt_id='v2-attempt', order_id='ord-v2', line_id='line-1',
+                seller_id='seller-1', attempt_number=1, operation_key='saved-v2-key'))
+            await session.flush()
+            session.add(AttemptRequest(attempt_id='v2-attempt', payload={'max_unit_price_cents': 1234}))
+        result = subprocess.run([sys.executable, '-m', 'alembic', 'downgrade', '0005_workflow_jobs'],
+            cwd=ROOT, env={**os.environ, 'COORDINATOR_DATABASE_URL': migrated_database}, capture_output=True, text=True)
+        assert result.returncode != 0 and 'cannot discard persisted' in result.stderr
+        await check_database(engine)
+        async with sessions() as session:
+            assert (await session.get(AttemptRequest, 'v2-attempt')).payload == {'max_unit_price_cents': 1234}
+            assert (await session.get(LineAttempt, 'v2-attempt')).operation_key == 'saved-v2-key'
+            assert (await session.get(Workflow, 'ord-v2')).payload == {'approved': 'unchanged'}
+    finally:
+        await engine.dispose()

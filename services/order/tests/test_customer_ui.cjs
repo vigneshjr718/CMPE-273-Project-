@@ -7,7 +7,7 @@ const body = {
     {
       part_id: "PART-0002",
       quantity: 1,
-      needed_by: "2030-01-01T00:00:00.000Z",
+      preferred_by: "2030-01-01T00:00:00.000Z",
     },
   ],
 };
@@ -62,15 +62,15 @@ test("multiple parts retain quantities and distinct deadlines normalized to UTC"
     {
       part_id: "PART-0002",
       quantity: "2",
-      needed_by: "2030-01-02T12:00:00-08:00",
+      preferred_by: "2030-01-02T12:00:00-08:00",
     },
-    { part_id: "PART-0003", quantity: 1, needed_by: "2030-01-04T16:00:00Z" },
+    { part_id: "PART-0003", quantity: 1, preferred_by: "2030-01-04T16:00:00Z" },
   ];
   const result = M.validateCart(cart, Date.parse("2029-01-01T00:00:00Z"));
   assert.equal(result.lines.length, 2);
   assert.equal(result.lines[0].quantity, 2);
-  assert.equal(result.lines[0].needed_by, "2030-01-02T20:00:00.000Z");
-  assert.equal(result.lines[1].needed_by, "2030-01-04T16:00:00.000Z");
+  assert.equal(result.lines[0].preferred_by, "2030-01-02T20:00:00.000Z");
+  assert.equal(result.lines[1].preferred_by, "2030-01-04T16:00:00.000Z");
 });
 
 test("empty orders, fractional quantities and expired/invalid dates are rejected", () => {
@@ -78,7 +78,7 @@ test("empty orders, fractional quantities and expired/invalid dates are rejected
   for (const quantity of [0, -1, 1.5, 10001, "no"])
     assert.throws(() => M.validateCart([{ ...body.lines[0], quantity }], 0));
   assert.throws(() =>
-    M.validateCart([{ ...body.lines[0], needed_by: "yesterday" }], 0),
+    M.validateCart([{ ...body.lines[0], preferred_by: "yesterday" }], 0),
   );
   assert.throws(() => M.validateCart(body.lines, Date.parse("2031-01-01")));
 });
@@ -180,4 +180,19 @@ test("API-controlled strings are escaped before HTML rendering", () => {
     M.escapeHtml('<img src=x onerror="x">&\''),
     "&lt;img src=x onerror=&quot;x&quot;&gt;&amp;&#39;",
   );
+});
+
+test('new comparisons bound list size and preserve flexible preferred date without a fake hard deadline', () => {
+ const line={client_line_id:'line-1',part_id:'PART-0002',quantity:1,preferred_by:'2030-01-02T00:00:00Z',hard_deadline:''};
+ assert.equal(M.validateCart([line],0).lines[0].hard_deadline,null);
+ assert.throws(()=>M.validateCart(Array.from({length:21},(_,i)=>({...line,client_line_id:`line-${i}`})),0));
+ assert.throws(()=>M.validateCart([line,line],0));
+ assert.throws(()=>M.validateCart([{...line,part_id:'invalid/part'}],0));
+});
+test('confirmation references only a complete unexpired server snapshot',()=>{
+ const plan={plan_id:'opaque-plan',expires_at:'2030-01-01T00:00:00Z',comparison_incomplete:false,options:[{option_id:'custom',complete:true}]};
+ assert.deepEqual(M.confirmationBody(plan,'custom',0),{plan_id:'opaque-plan',option_id:'custom'});
+ assert.throws(()=>M.confirmationBody({...plan,comparison_incomplete:true},'custom',0));
+ assert.throws(()=>M.confirmationBody(plan,'custom',Date.parse('2031-01-01')));
+ assert.throws(()=>M.confirmationBody(plan,'unknown',0));
 });

@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import OutboxEvent, ProcessedEvent, Workflow, WorkflowJob
-from app.schemas import OrderCreatedEvent, utc_now
+from app.schemas import OrderCreatedEvent, OrderCreatedPayload, utc_now
 
 
 class IngestionConflict(ValueError):
@@ -33,7 +33,7 @@ async def accept_order(
         raise ValueError("workflow_topic must not be empty")
     order_id = event.payload.order_id
     event_id = str(event.event_id)
-    payload = event.payload.model_dump(mode="json")
+    payload = event.payload.model_dump(mode="json", exclude_none=event.schema_version == 1)
 
     # Unique DB keys arbitrate concurrent insertions. Any losing transaction
     # rolls back in full, then re-reads the winning committed business record.
@@ -45,7 +45,7 @@ async def accept_order(
                 if processed:
                     if (
                         processed.order_id != order_id or workflow is None
-                        or workflow.payload != payload
+                        or OrderCreatedPayload.model_validate(workflow.payload).model_dump(mode="json", exclude_none=event.schema_version == 1) != payload
                     ):
                         raise IngestionConflict(
                             "event_id reused with a different order or business payload"
@@ -53,7 +53,7 @@ async def accept_order(
                     return Acceptance(order_id, workflow.status,
                                       workflow.state_version, "duplicate_event")
                 if workflow:
-                    if workflow.payload != payload:
+                    if OrderCreatedPayload.model_validate(workflow.payload).model_dump(mode="json", exclude_none=event.schema_version == 1) != payload:
                         raise IngestionConflict(
                             "order_id reused with a different business payload"
                         )
@@ -77,7 +77,7 @@ async def accept_order(
                     state_version=1, created_at=now, payload={
                         "event_id": outgoing_id,
                         "event_type": "workflow.accepted",
-                        "schema_version": 1,
+                        "schema_version": event.schema_version,
                         "producer": "coordinator",
                         "occurred_at": now.isoformat(),
                         "order_id": order_id,

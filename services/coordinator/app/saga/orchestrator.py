@@ -1,5 +1,6 @@
 """Durable normal reservation flow; unknown outcomes stop for reconciliation."""
 import asyncio
+import logging
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import AsyncContextManager
@@ -9,12 +10,14 @@ import httpx
 from sqlalchemy import select
 
 from app.clients.cancellation import require_cancelled
-from app.clients.reservations import ReservationClient, validate_reply
-from app.models import CancellationCheck, DeliveryCheck, LineAttempt, OutboxEvent, Workflow, WorkflowJob, WorkflowLine
+from app.clients.reservations import ReservationClient, validate_reply, reservation_body
+from app.models import AttemptRequest, CancellationCheck, DeliveryCheck, LineAttempt, OutboxEvent, Workflow, WorkflowJob, WorkflowLine
 from app.saga.keys import reservation_key
 from app.saga.selection import collect_quotes
 from app.saga.states import LineState, require_transition
 from app.schemas import OrderCreatedPayload, OrderLine, utc_now
+
+logger = logging.getLogger("coordinator.workflow")
 
 
 def as_utc(value: datetime) -> datetime:
@@ -31,6 +34,8 @@ def aggregate(lines: list[WorkflowLine]) -> str:
         return "RECONCILIATION_REQUIRED"
     if states == {"DELIVERED"}:
         return "FULFILLED"
+    if "PLAN_CHANGED" in states:
+        return "PLAN_CHANGED"
     if states <= {"RESERVED", "DELIVERED"}:
         return "RESERVED"
     if states == {"UNFULFILLED"}:
@@ -71,6 +76,10 @@ class Coordinator:
 
     async def _emit(self, session, workflow, event_type, payload):
         emitted_at = self.clock()
+        source = OrderCreatedPayload.model_validate(workflow.payload)
+        if any(line.approved for line in source.lines) and payload.get("line_id"):
+            line = next(l for l in source.lines if l.line_id == payload["line_id"])
+            payload = {**line.model_dump(mode="json"), **payload}
         workflow.state_version += 1
         workflow.updated_at = emitted_at
         # Manual transitions wake parked jobs; an active driver owns its schedule.
@@ -83,7 +92,7 @@ class Coordinator:
             event_type=event_type, state_version=workflow.state_version,
             created_at=emitted_at, payload={
                 "event_id": event_id, "event_type": event_type,
-                "schema_version": 1, "producer": "coordinator",
+                "schema_version": 2 if any(l.approved for l in source.lines) else 1, "producer": "coordinator",
                 "occurred_at": emitted_at.isoformat(),
                 "order_id": workflow.order_id,
                 "state_version": workflow.state_version, "payload": payload,
@@ -168,9 +177,16 @@ class Coordinator:
                                reservation_id=current.reservation_id)
                 if current.estimated_delivery_at:
                     payload["estimated_delivery_at"] = as_utc(current.estimated_delivery_at).isoformat()
+                if current.response_payload and current.response_payload.get("unit_price_cents") is not None:
+                    payload["unit_price_cents"] = current.response_payload["unit_price_cents"]
+                    payload["currency"] = current.response_payload["currency"]
             await self._emit(session, workflow, event_type, payload)
+        logger.info("line_state_changed", extra={"order_id": order_id, "line_id": line_id,
+                    "attempt_id": attempt_id, "outcome": target, "reason_code": reason})
 
     async def _prepare_attempt(self, order_id, line: OrderLine, seller_id):
+        if line.approved and seller_id != line.approved_seller_id:
+            raise ValueError("cannot reserve an unapproved seller")
         async with self.sessions.begin() as session:
             workflow = await self._workflow(session, order_id)
             row = await session.get(WorkflowLine, (order_id, line.line_id))
@@ -195,6 +211,8 @@ class Coordinator:
                 status="RESERVING", retry_count=0, created_at=self.clock(),
             )
             session.add(attempt)
+            await session.flush()
+            session.add(AttemptRequest(attempt_id=attempt_id, payload=reservation_body(order_id, line)))
             row.status, row.current_attempt_id = "RESERVING", attempt_id
             row.attempt_count, row.reason = number, None
             workflow.status = "PROCESSING"
@@ -207,6 +225,40 @@ class Coordinator:
             })
             # Both commit BEFORE the seller request is even invoked.
             return attempt_id, key
+
+    async def _reserve(self, seller_id, order_id, line, key, attempt_id):
+        async with self.sessions() as session:
+            saved = await session.get(AttemptRequest, attempt_id)
+            body = saved.payload if saved else None
+        if line.approved and body is None:
+            raise ValueError("approved operation has no persisted request")
+        if body is not None and callable(getattr(self.client, "reserve_request", None)):
+            return await self.client.reserve_request(seller_id, body, key)
+        # Legacy pre-migration attempts and test adapters use the immutable accepted line.
+        return await self.client.reserve(seller_id, order_id, line, key)
+
+    async def _approved_line(self, order_id, line):
+        if line.approved_seller_id not in self.seller_ids:
+            await self._set_state(order_id, line.line_id, "PLAN_CHANGED", "line.plan_changed",
+                                  reason="APPROVED_SELLER_UNAVAILABLE")
+            return
+        if line.deadline is not None and line.deadline < self.clock():
+            await self._set_state(order_id, line.line_id, "PLAN_CHANGED", "line.plan_changed",
+                                  reason="DEADLINE_EXPIRED")
+            return
+        attempt_id, key = await self._prepare_attempt(order_id, line, line.approved_seller_id)
+        try:
+            reply = await asyncio.wait_for(self._reserve(line.approved_seller_id, order_id, line, key, attempt_id), self.timeout)
+            validate_reply(reply, line.approved_seller_id, line, key)
+        except (TimeoutError, httpx.HTTPError, ValueError):
+            await self._set_state(order_id, line.line_id, "UNKNOWN", "line.unknown",
+                                  reason="RESERVATION_OUTCOME_UNKNOWN", attempt_id=attempt_id)
+            return
+        await self._set_state(
+            order_id, line.line_id, "PLAN_CHANGED" if reply.status == "REJECTED" else "RESERVED",
+            "line.plan_changed" if reply.status == "REJECTED" else "line.reserved",
+            reason=(reply.reason or "APPROVED_OFFER_REJECTED") if reply.status == "REJECTED" else None,
+            attempt_id=attempt_id, reply=reply)
 
     async def _process_line(self, order_id, line):
         state, old_attempt = await self._line_state(order_id, line.line_id)
@@ -221,6 +273,9 @@ class Coordinator:
             return
         if state == "PENDING":
             await self._set_state(order_id, line.line_id, "QUOTING", "line.quoting")
+        if line.approved:
+            await self._approved_line(order_id, line)
+            return
         async with self.sessions() as session:
             used = set(await session.scalars(select(LineAttempt.seller_id).where(
                 LineAttempt.order_id == order_id, LineAttempt.line_id == line.line_id)))
@@ -245,7 +300,7 @@ class Coordinator:
             attempt_id, key = await self._prepare_attempt(order_id, line, quote.seller_id)
             try:
                 reply = await asyncio.wait_for(
-                    self.client.reserve(quote.seller_id, order_id, line, key),
+                    self._reserve(quote.seller_id, order_id, line, key, attempt_id),
                     timeout=self.timeout,
                 )
                 validate_reply(reply, quote.seller_id, line, key)
@@ -293,6 +348,7 @@ class Coordinator:
                 .order_by(WorkflowLine.line_id)
             ))
             values = []
+            source = {l.line_id: l for l in OrderCreatedPayload.model_validate(workflow.payload).lines}
             for row in lines:
                 attempt = (await session.get(LineAttempt, row.current_attempt_id)
                            if row.current_attempt_id else None)
@@ -302,6 +358,7 @@ class Coordinator:
                                 if row.current_attempt_id else None)
                 observation = delivery.last_payload if delivery and delivery.last_payload else {}
                 values.append({
+                    **(source[row.line_id].model_dump(mode="json") if source[row.line_id].approved else {}),
                     "line_id": row.line_id, "part_id": row.part_id,
                     "quantity": row.quantity, "status": row.status,
                     "reason": row.reason, "attempt_count": row.attempt_count,
@@ -309,6 +366,7 @@ class Coordinator:
                     "seller_id": attempt.seller_id if attempt else None,
                     "operation_key": attempt.operation_key if attempt else None,
                     "reservation_id": attempt.reservation_id if attempt else None,
+                    "unit_price_cents": (attempt.response_payload or {}).get("unit_price_cents") if attempt else None,
                     "estimated_delivery_at": (as_utc(attempt.estimated_delivery_at).isoformat()
                                                if attempt and attempt.estimated_delivery_at else None),
                     "retry_count": attempt.retry_count if attempt else 0,

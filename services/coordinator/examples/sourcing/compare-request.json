@@ -1,0 +1,22 @@
+{
+  "lines": [
+    {
+      "client_line_id": "urgent",
+      "part_id": "bumper",
+      "quantity": 1,
+      "preferred_by": "2030-01-05T00:00:00Z",
+      "hard_deadline": "2030-01-05T00:00:00Z"
+    },
+    {
+      "client_line_id": "clips",
+      "part_id": "clips",
+      "quantity": 2,
+      "preferred_by": "2030-01-05T00:00:00Z",
+      "hard_deadline": "2030-01-05T00:00:00Z"
+    }
+  ],
+  "line_policies": {
+    "urgent": "fastest_by_deadline",
+    "clips": "cheapest_flexible"
+  }
+}

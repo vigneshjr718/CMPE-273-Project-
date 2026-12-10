@@ -120,14 +120,14 @@ class Reconciler:
             if reply is None:
                 # NOT FOUND cannot prove an older in-flight request cannot commit.
                 # Replay only the SAME key, relying on C's durable atomic idempotency.
-                if line.needed_by < c.clock():
+                if line.deadline is not None and line.deadline < c.clock():
                     await self._defer(
                         order_id, line, attempt.attempt_id,
                         "DEADLINE_EXPIRED_OUTCOME_UNKNOWN", force_required=True,
                     )
                     return
                 reply = await asyncio.wait_for(
-                    c.client.reserve(attempt.seller_id, order_id, line, attempt.operation_key),
+                    c._reserve(attempt.seller_id, order_id, line, attempt.operation_key, attempt.attempt_id),
                     timeout=c.timeout,
                 )
             validate_reply(reply, attempt.seller_id, line, attempt.operation_key)
@@ -137,15 +137,16 @@ class Reconciler:
         if reply.status == "REJECTED":
             # Explicit terminal/no-effect proof resolves uncertainty, not a timeout.
             await c._set_state(
-                order_id, line.line_id, "QUOTING", "line.reservation_rejected",
-                reason="RECONCILED_EXPLICIT_REJECTION", attempt_id=attempt.attempt_id,
+                order_id, line.line_id, "PLAN_CHANGED" if line.approved else "QUOTING",
+                "line.plan_changed" if line.approved else "line.reservation_rejected",
+                reason=(reply.reason or "APPROVED_OFFER_REJECTED") if line.approved else "RECONCILED_EXPLICIT_REJECTION", attempt_id=attempt.attempt_id,
                 reply=reply,
             )
             return
         await c._set_state(
             order_id, line.line_id, "RESERVED", "line.reserved",
             reason=("DELIVERY_AFTER_DEADLINE"
-                    if reply.estimated_delivery_at > line.needed_by else None),
+                    if line.deadline is not None and reply.estimated_delivery_at > line.deadline else None),
             attempt_id=attempt.attempt_id, reply=reply,
         )
 

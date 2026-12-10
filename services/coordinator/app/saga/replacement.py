@@ -64,6 +64,9 @@ class ReplacementCoordinator:
         })
 
     async def _begin(self, order_id, line):
+        if line.approved:
+            # Keep the real reservation/unknown state; no automatic cancellation or substitution.
+            return None
         c = self.c
         async with c.sessions.begin() as session:
             workflow = await c._workflow(session, order_id)
@@ -196,6 +199,8 @@ class ReplacementCoordinator:
             "attempt_id": request.attempt_id, "failure_type": error})
 
     async def _resume(self, order_id, line):
+        if line.approved:
+            return
         c = self.c
         state, _ = await c._line_state(order_id, line.line_id)
         if state not in {"REPLACING", "QUOTING", "RECONCILIATION_REQUIRED"}:

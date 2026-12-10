@@ -1,0 +1,55 @@
+const {chromium}=require('playwright');
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'../../..');
+const {setup}=require(path.join(repo,'services/order/tests/ui_fixture'));
+(async()=>{
+ const fixture=setup();
+ const browser=await chromium.launch({headless:true,executablePath:process.env.PARTSTREAM_CHROMIUM_EXECUTABLE || undefined,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1050}});
+ const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+ await page.route('http://partstream.test/**',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.pathname==='/' || url.pathname.startsWith('/assets/')) {
+   const name=url.pathname==='/'?'index.html':url.pathname.split('/').at(-1);
+   const contentType=name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':'application/javascript';
+   let body=fs.readFileSync(path.join(repo,'services/order/web',name),'utf8');
+   if(name==='index.html')body=body.replace('<body>','<body><div style="padding:8px;background:#f1c45b;color:#173c32;text-align:center;font:14px sans-serif">LOCAL CONTRACT FIXTURE · UI review only · no live supplier or public deployment</div>');
+   return route.fulfill({status:200,contentType,body});
+  }
+  const headers=req.headers();headers['X-CSRF-Token']=headers['x-csrf-token'];headers['Idempotency-Key']=headers['idempotency-key'];
+  const result=await fixture.w.fetch(url.pathname+url.search,{headers,body:req.postData(),method:req.method()});
+  return route.fulfill({status:result.status,contentType:'application/json',body:await result.text()});
+ });
+ await page.goto('http://partstream.test/');
+ await page.locator('[data-add="PART-0002"]').click();
+ await page.locator('.cart-line').waitFor();
+ await page.locator('[data-add="PART-0001"]').click();
+ await page.locator('.cart-line').nth(1).waitFor();
+ const hard=await page.evaluate(()=>window.PartStreamModel.localInput(new Date(Date.now()+4*86400000)));
+ await page.locator('[data-index="0"][data-field="hard_deadline"]').fill(hard);
+ await page.locator('[data-index="1"][data-field="hard_deadline"]').fill(hard);
+ await page.locator('[data-index="1"][data-field="quantity"]').fill('2');
+ await page.locator('#submit-order').click();
+ await page.locator('.plan-card').nth(2).waitFor();
+ await page.locator('#customize-parts').click();
+ await page.locator('[data-policy]').first().selectOption('fastest_by_deadline');
+ await page.locator('#compare-custom').click();
+ await page.locator('.plan-card').nth(3).waitFor();
+ await page.locator('#comparison').scrollIntoViewIfNeeded();
+ await page.evaluate(()=>{const p=document.createElement('p');p.textContent='LOCAL CONTRACT FIXTURE · UI review only · no live supplier or public deployment';document.querySelector('#comparison').prepend(p);document.querySelector('#toast').hidden=true;document.querySelector('.site-header').style.visibility='hidden';document.querySelector('.skip-link').hidden=true;});
+ fs.mkdirSync(path.join(repo,'services/coordinator/evidence'),{recursive:true});
+ await page.locator('#comparison').screenshot({path:path.join(repo,'services/coordinator/evidence/customer-sourcing-desktop.png')});
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('#comparison').scrollIntoViewIfNeeded();
+ await page.locator('#comparison').screenshot({path:path.join(repo,'services/coordinator/evidence/customer-sourcing-mobile.png')});
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+ assert.equal(overflow,false,'mobile horizontal overflow');
+ await page.locator('#confirm-order').click();
+ await page.locator('.order-card').waitFor();
+ assert.equal(errors.length,0,errors.join('\n'));
+ assert.equal(fixture.posts.length,1);assert.equal(fixture.compares.length,2);
+ console.log(JSON.stringify({result:'passed',viewport_mobile:390,horizontal_overflow:overflow,browser_errors:errors,comparisons:fixture.compares.length,confirmations:fixture.posts.length,order_count:fixture.server.orders.size}));
+ await browser.close();fixture.dom.window.close();
+})().catch(error=>{console.error(error);process.exit(1)});

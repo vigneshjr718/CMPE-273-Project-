@@ -14,7 +14,7 @@ class JsonFormatter(logging.Formatter):
         }
         for key in ("request_id", "order_id", "line_id", "attempt_id", "status_code",
                     "event_id", "state_version", "failure_type", "topic", "partition",
-                    "offset", "outcome"):
+                    "offset", "outcome", "policy", "reason_code", "seller_id"):
             if hasattr(record, key):
                 data[key] = getattr(record, key)
         # Never serialize request bodies, DSNs, headers or arbitrary exception text.

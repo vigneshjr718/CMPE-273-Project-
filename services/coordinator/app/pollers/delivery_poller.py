@@ -11,7 +11,7 @@ from app.clients.delivery import DeliveryClient, DeliveryReply
 from app.models import DeliveryCheck, LineAttempt, WorkflowLine
 from app.saga.orchestrator import aggregate, as_utc
 from app.saga.states import LineState, require_transition
-from app.schemas import OrderLine
+from app.schemas import OrderLine, OrderCreatedPayload
 
 logger = logging.getLogger("coordinator.delivery")
 OVERDUE = "DELIVERY_DEADLINE_PASSED_UNCONFIRMED"
@@ -40,7 +40,8 @@ class DeliveryPoller:
         requests = []
         now = self.c.clock()
         async with self.c.sessions.begin() as session:
-            await self.c._workflow(session, order_id)
+            workflow = await self.c._workflow(session, order_id)
+            source = {line.line_id: line for line in OrderCreatedPayload.model_validate(workflow.payload).lines}
             lines = list(await session.scalars(select(WorkflowLine).where(
                 WorkflowLine.order_id == order_id, WorkflowLine.status == "RESERVED"
             ).order_by(WorkflowLine.line_id)))
@@ -67,8 +68,7 @@ class DeliveryPoller:
                 # Save before IO so a crash/restart does not immediately hammer C.
                 check.next_poll_at = now + timedelta(seconds=self.interval)
                 requests.append(PollRequest(
-                    order_id, OrderLine(line_id=row.line_id, part_id=row.part_id,
-                                        quantity=row.quantity, needed_by=as_utc(row.needed_by)),
+                    order_id, source[row.line_id],
                     attempt.attempt_id, attempt.seller_id, attempt.operation_key,
                     attempt.reservation_id,
                 ))
@@ -120,7 +120,7 @@ class DeliveryPoller:
                 delay = min(self.interval * 2 ** min(check.failure_count - 1, 8),
                             max(self.interval, 60))
                 check.next_poll_at = now + timedelta(seconds=delay)
-                if now > request.line.needed_by and row.reason not in {LATE, OVERDUE}:
+                if request.line.deadline is not None and now > request.line.deadline and row.reason not in {LATE, OVERDUE}:
                     row.reason = OVERDUE
                 if previous_error != error or previous_reason != row.reason:
                     event_type = "line.delivery_check_deferred"
@@ -133,13 +133,14 @@ class DeliveryPoller:
                     require_transition(LineState(row.status), LineState.DELIVERED)
                     row.status = attempt.status = "DELIVERED"
                     row.reason = ("DELIVERED_AFTER_DEADLINE"
-                                  if reply.delivered_at > request.line.needed_by else None)
+                                  if request.line.deadline is not None and reply.delivered_at > request.line.deadline else None)
                     check.next_poll_at = None
                     event_type = "line.delivered"
                 else:
                     attempt.estimated_delivery_at = as_utc(reply.estimated_delivery_at)
-                    row.reason = (LATE if reply.estimated_delivery_at > request.line.needed_by
-                                  else OVERDUE if now > request.line.needed_by else None)
+                    deadline = request.line.deadline
+                    row.reason = (LATE if deadline is not None and reply.estimated_delivery_at > deadline
+                                  else OVERDUE if deadline is not None and now > deadline else None)
                     if changed or previous_error or previous_reason != row.reason:
                         event_type = "line.delivery_delayed" if row.reason else "line.delivery_updated"
             attempt.reason = row.reason
