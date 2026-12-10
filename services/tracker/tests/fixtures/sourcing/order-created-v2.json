@@ -1,0 +1,40 @@
+{
+  "event_id": "79f52a9d-cfd3-4371-ad6c-5dc017c9c3b5",
+  "event_type": "order.created",
+  "schema_version": 2,
+  "producer": "order",
+  "occurred_at": "2030-01-01T00:00:00Z",
+  "payload": {
+    "order_id": "ord-example",
+    "lines": [
+      {
+        "line_id": "urgent",
+        "part_id": "bumper",
+        "quantity": 1,
+        "needed_by": "2030-01-05T00:00:00Z",
+        "policy": "fastest_by_deadline",
+        "timing_mode": "HARD",
+        "preferred_by": "2030-01-05T00:00:00Z",
+        "hard_deadline": "2030-01-05T00:00:00Z",
+        "approved_seller_id": "seller-1",
+        "max_unit_price_cents": 12000,
+        "currency": "USD",
+        "latest_acceptable_delivery_at": "2030-01-02T00:00:00Z"
+      },
+      {
+        "line_id": "clips",
+        "part_id": "clips",
+        "quantity": 2,
+        "needed_by": "2030-01-05T00:00:00Z",
+        "policy": "cheapest_flexible",
+        "timing_mode": "FLEXIBLE",
+        "preferred_by": "2030-01-05T00:00:00Z",
+        "hard_deadline": null,
+        "approved_seller_id": "seller-3",
+        "max_unit_price_cents": 6000,
+        "currency": "USD",
+        "latest_acceptable_delivery_at": "2030-01-09T00:00:00Z"
+      }
+    ]
+  }
+}

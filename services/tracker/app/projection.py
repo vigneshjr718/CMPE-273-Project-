@@ -20,10 +20,10 @@ from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.events import (CreationLine, Event, InvalidEvent, creation_lines, decode,
-                        parse_datetime)
-from app.models import (DEAD_LETTER_MAX_BYTES, DeadLetterEvent, LineStatus, OrderStatus,
-                        ProcessedEvent, StatusHistory)
+from app.events import (CURRENCY, ApprovedTerms, CreationLine, Event, InvalidEvent,
+                        creation_lines, decode, lenient_terms, parse_datetime)
+from app.models import (DEAD_LETTER_MAX_BYTES, TERM_COLUMNS, DeadLetterEvent, LineStatus,
+                        OrderStatus, ProcessedEvent, StatusHistory)
 
 logger = logging.getLogger("tracker.projection")
 
@@ -50,6 +50,9 @@ ATTEMPT_OUTCOME_BY_EVENT = {
     "line.cancellation_deferred": "UNCERTAIN",
     "line.cancelled": "CANCELLED",
     "line.delivered": "DELIVERED",
+    # v2: the approved seller definitively refused the approved terms (price/ETA/stock), or
+    # reconciliation proved the attempt was rejected. No stock was taken by that attempt.
+    "line.plan_changed": "REJECTED",
 }
 
 
@@ -78,6 +81,20 @@ def _opt_int(payload: dict[str, Any], key: str) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool) and value > 0:
         return value
     return None
+
+
+def _set_terms(row: LineStatus, terms: ApprovedTerms, *, only_missing: bool = False) -> None:
+    """Copy approved terms onto a line. only_missing: fill gaps from B's copy, never
+    overwrite (A's order.created is authoritative for what the customer approved)."""
+    if terms.is_empty():
+        return
+    for name in TERM_COLUMNS:
+        value = getattr(terms, name)
+        if only_missing:
+            if getattr(row, name) is None and value is not None:
+                setattr(row, name, value)
+        else:
+            setattr(row, name, value)
 
 
 def _peek_ids(raw: bytes | None) -> tuple[str | None, str | None]:
@@ -122,7 +139,7 @@ class Projector:
         authorized = self._authorized(topic, event)
         lines: list[CreationLine] | None = None
         if authorized and topic == self.order_topic:
-            lines = creation_lines(event.payload)
+            lines = creation_lines(event.payload, event.schema_version)
         if authorized and topic == self.workflow_topic and not event.state_version:
             raise InvalidEvent("coordinator events need state_version >= 1")
 
@@ -228,14 +245,16 @@ class Projector:
         for line in lines:
             row = existing.get(line.line_id)
             if row is None:
-                session.add(LineStatus(
+                row = LineStatus(
                     order_id=event.order_id, line_id=line.line_id, part_id=line.part_id,
                     quantity=line.quantity, needed_by=line.needed_by, creation_source="order",
                     status=ACCEPTED if order.state_version == 0 else COORDINATOR_PENDING,
-                    attempt_count=0, last_updated=event.occurred_at))
+                    attempt_count=0, last_updated=event.occurred_at)
+                session.add(row)
             else:  # B's copy arrived first; A's facts win, B's progress is kept
                 row.part_id, row.quantity, row.needed_by = line.part_id, line.quantity, line.needed_by
                 row.creation_source = "order"
+            _set_terms(row, line.terms)  # v2 only; a v1 creation carries no terms
 
         session.add(self._history(event, order, state_version=0, now=now))
         return Outcome.APPLIED
@@ -274,7 +293,7 @@ class Projector:
         lines = await self._lines(session, event.order_id)
         if event.event_type == "workflow.accepted" and "lines" in payload:
             try:
-                copied = creation_lines(payload)
+                copied = creation_lines(payload, event.schema_version, strict=False)
             except InvalidEvent:
                 logger.warning("workflow_accepted_lines_unreadable",
                                extra={"event_id": event.event_id, "order_id": event.order_id})
@@ -289,8 +308,10 @@ class Projector:
                         attempt_count=0, last_updated=event.occurred_at)
                     session.add(row)
                     lines[line.line_id] = row
+                    _set_terms(row, line.terms)
                 elif row.creation_source != "order":
                     row.part_id, row.quantity, row.needed_by = line.part_id, line.quantity, line.needed_by
+                    _set_terms(row, line.terms)
         for row in lines.values():  # the coordinator now owns the order
             if row.status == ACCEPTED:
                 row.status = COORDINATOR_PENDING
@@ -322,6 +343,9 @@ class Projector:
         elif row.creation_source != "order":
             row.part_id = row.part_id or _opt_str(payload, "part_id", 128)
             row.quantity = row.quantity or _opt_int(payload, "quantity")
+        if row.creation_source != "order" and event.schema_version >= 2:
+            # B's v2 line events repeat the approved terms; use them only to fill gaps.
+            _set_terms(row, lenient_terms(payload), only_missing=True)
 
         line_status = _opt_str(payload, "line_status", 40)
         if line_status:
@@ -336,6 +360,7 @@ class Projector:
                 row.current_attempt_id = attempt_id
                 row.seller_id = row.estimated_delivery_at = None
                 row.delivery_status = row.delivered_at = None
+                row.reserved_unit_price_cents = row.reserved_currency = None
                 row.reason = None  # B clears the line reason when a new attempt starts
             # else: an event about an OLDER attempt; it must not take over the line.
 
@@ -352,6 +377,15 @@ class Projector:
                 row.delivery_status = _opt_str(payload, "delivery_status", 40)
             if "delivered_at" in payload:
                 row.delivered_at = _opt_datetime(payload["delivered_at"])
+            # Actual price from the seller's reply (v2). B carries it forward on later events
+            # of the same attempt. `currency` alone is the APPROVED currency B repeats on every
+            # line event, so it counts as actual only together with unit_price_cents.
+            price = _opt_int(payload, "unit_price_cents")
+            if price is not None:
+                currency = payload.get("currency")
+                row.reserved_unit_price_cents = price
+                row.reserved_currency = (currency if isinstance(currency, str)
+                                         and CURRENCY.fullmatch(currency) else None)
         row.last_updated = event.occurred_at
 
     def _history(self, event: Event, order: OrderStatus, *, state_version: int, now: datetime,

@@ -9,6 +9,30 @@ class Flags(BaseModel):
     reconciliation_required: bool
     replaced: bool
     terminal: bool
+    # v2 additions (additive; always present, false for v1 orders unless stated).
+    action_required: bool = False  # PLAN_CHANGED: the customer must review the plan
+    late: bool = False             # B reported a missed HARD deadline (never for FLEXIBLE)
+
+
+class ApprovedTermsView(BaseModel):
+    """What the customer approved (order.created v2). Estimates, not seller facts."""
+    policy: str | None
+    timing_mode: str | None
+    preferred_by: datetime | None
+    hard_deadline: datetime | None
+    approved_seller_id: str | None
+    max_unit_price_cents: int | None
+    currency: str | None
+    latest_acceptable_delivery_at: datetime | None
+
+
+class ActualReservation(BaseModel):
+    """What the seller actually confirmed for the current attempt (RESERVED or DELIVERED)."""
+    seller_id: str
+    attempt_id: str
+    unit_price_cents: int | None
+    currency: str | None
+    estimated_delivery_at: datetime | None
 
 
 class SelectedSeller(BaseModel):
@@ -41,6 +65,8 @@ class LineView(BaseModel):
     attempt_count: int
     attempts: list[Attempt]
     last_updated: datetime
+    approved_terms: ApprovedTermsView | None = None
+    actual_reservation: ActualReservation | None = None
 
 
 class OrderView(BaseModel):

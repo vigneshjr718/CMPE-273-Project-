@@ -34,12 +34,39 @@ class Event:
     payload: dict[str, Any]
 
 
+TIMING_MODES = {"HARD", "FLEXIBLE"}
+CURRENCY = re.compile(r"[A-Z]{3}")
+# order.created versions this tracker understands. v2 (customer sourcing, PartStream final
+# design agreement section 6) keeps every v1 line field and adds the approved terms below.
+ORDER_CREATED_VERSIONS = {1, 2}
+
+
+@dataclass(frozen=True)
+class ApprovedTerms:
+    """What the customer approved for one line (an estimate, not a seller fact)."""
+    policy: str | None = None
+    timing_mode: str | None = None
+    preferred_by: datetime | None = None
+    hard_deadline: datetime | None = None
+    approved_seller_id: str | None = None
+    max_unit_price_cents: int | None = None
+    currency: str | None = None
+    latest_acceptable_delivery_at: datetime | None = None
+
+    def is_empty(self) -> bool:
+        return all(getattr(self, name) is None for name in self.__dataclass_fields__)
+
+
+NO_TERMS = ApprovedTerms()
+
+
 @dataclass(frozen=True)
 class CreationLine:
     line_id: str
     part_id: str
     quantity: int
     needed_by: datetime
+    terms: ApprovedTerms = NO_TERMS
 
 
 def as_utc(value: datetime | None) -> datetime | None:
@@ -112,7 +139,66 @@ def decode(raw: bytes | None) -> Event:
     )
 
 
-def creation_lines(payload: dict[str, Any]) -> list[CreationLine]:
+def strict_terms(item: dict[str, Any]) -> ApprovedTerms:
+    """Approved terms of an order.created v2 line. A's event is the authoritative record of
+    what the customer approved, so a malformed one is rejected (dead-lettered), not guessed."""
+    timing_mode = item.get("timing_mode")
+    if timing_mode not in TIMING_MODES:
+        raise InvalidEvent("timing_mode must be HARD or FLEXIBLE")
+    hard_deadline = item.get("hard_deadline")
+    if timing_mode == "HARD" and hard_deadline is None:
+        raise InvalidEvent("a HARD line needs hard_deadline")
+    currency = item.get("currency")
+    if not isinstance(currency, str) or not CURRENCY.fullmatch(currency):
+        raise InvalidEvent("currency must be a 3-letter code")
+    return ApprovedTerms(
+        policy=_text(item, "policy", 40),
+        timing_mode=timing_mode,
+        preferred_by=parse_datetime(item.get("preferred_by")),
+        hard_deadline=None if hard_deadline is None else parse_datetime(hard_deadline),
+        approved_seller_id=_text(item, "approved_seller_id", 128),
+        max_unit_price_cents=_int(item.get("max_unit_price_cents"), "max_unit_price_cents", 1),
+        currency=currency,
+        latest_acceptable_delivery_at=parse_datetime(item.get("latest_acceptable_delivery_at")),
+    )
+
+
+def _lenient_datetime(value: Any) -> datetime | None:
+    try:
+        return None if value is None else parse_datetime(value)
+    except InvalidEvent:
+        return None
+
+
+def lenient_terms(item: dict[str, Any]) -> ApprovedTerms:
+    """Approved terms copied on B's events. Only a fallback until A's order.created arrives,
+    so unreadable fields are dropped instead of failing the whole event."""
+    def text(key, max_length):
+        value = item.get(key)
+        return value if isinstance(value, str) and value and len(value) <= max_length else None
+
+    timing_mode = item.get("timing_mode")
+    currency = item.get("currency")
+    price = item.get("max_unit_price_cents")
+    return ApprovedTerms(
+        policy=text("policy", 40),
+        timing_mode=timing_mode if timing_mode in TIMING_MODES else None,
+        preferred_by=_lenient_datetime(item.get("preferred_by")),
+        hard_deadline=_lenient_datetime(item.get("hard_deadline")),
+        approved_seller_id=text("approved_seller_id", 128),
+        max_unit_price_cents=price if isinstance(price, int) and not isinstance(price, bool)
+        and price > 0 else None,
+        currency=currency if isinstance(currency, str) and CURRENCY.fullmatch(currency) else None,
+        latest_acceptable_delivery_at=_lenient_datetime(item.get("latest_acceptable_delivery_at")),
+    )
+
+
+def creation_lines(payload: dict[str, Any], schema_version: int = 1, *,
+                   strict: bool = True) -> list[CreationLine]:
+    """Lines of an order.created (strict) or of B's workflow.accepted copy (strict=False for
+    the approved terms). v1 lines never carry terms; v1 parsing is unchanged."""
+    if strict and schema_version not in ORDER_CREATED_VERSIONS:
+        raise InvalidEvent(f"unsupported order.created schema_version {schema_version}")
     lines = payload.get("lines")
     if not isinstance(lines, list) or not lines:
         raise InvalidEvent("lines must be a non-empty list")
@@ -120,11 +206,15 @@ def creation_lines(payload: dict[str, Any]) -> list[CreationLine]:
     for item in lines:
         if not isinstance(item, dict):
             raise InvalidEvent("each line must be an object")
+        terms = NO_TERMS
+        if schema_version >= 2:
+            terms = strict_terms(item) if strict else lenient_terms(item)
         line = CreationLine(
             line_id=_text(item, "line_id", 128),
             part_id=_text(item, "part_id", 128),
             quantity=_int(item.get("quantity"), "quantity", 1),
             needed_by=parse_datetime(item.get("needed_by")),
+            terms=terms,
         )
         if line.line_id in seen:
             raise InvalidEvent("duplicate line_id")
