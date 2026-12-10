@@ -2,7 +2,7 @@
 
 Verified implementation commit: `5d9978707bd3ffd9cc7ee41856e885283d10a9ff`.
 Baseline: `679af99fb80b26cf203fc079937bd97e022d315f`.
-Branch: `feature/wendy-customer-sourcing`. Changes are committed locally;
+Branch: `feature/customer-sourcing`. Changes are committed locally;
 no remote push, shared deployment or public fault test was performed.
 
 W-01, W-02 and W-03 are implemented within Wendy’s coordinator and UI boundaries.

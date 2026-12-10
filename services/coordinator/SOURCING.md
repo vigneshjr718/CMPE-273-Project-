@@ -1,7 +1,7 @@
 # Wendy’s customer sourcing implementation
 
 Owner: Wendy — W-01, W-02, W-03. Baseline: `679af99` (seller sourcing PR #31).
-Branch: `feature/wendy-customer-sourcing`. Per-part customization is P0; history and
+Branch: `feature/customer-sourcing`. Per-part customization is P0; history and
 additional cancellation/replacement evidence retain their P1 priority.
 
 This implements Wendy’s boundaries against the attached final design agreement.
