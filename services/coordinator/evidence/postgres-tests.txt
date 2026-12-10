@@ -1,0 +1,9 @@
+........................................................................ [ 22%]
+........................................................................ [ 44%]
+.........................s.....s........................................ [ 66%]
+........................................................................ [ 88%]
+.......................................                                  [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_postgres_reservations.py:216: set COORDINATOR_KAFKA_TESTS=1 for the real broker replay check
+SKIPPED [1] tests/test_postgres_reservations.py:411: set COORDINATOR_KAFKA_TESTS=1 for real Kafka intake/offset checks
+325 passed, 2 skipped in 32.92s

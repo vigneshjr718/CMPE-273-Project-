@@ -12,7 +12,30 @@ gateways/snapshots, v2 tracking and routing. See [SOURCING.md](../SOURCING.md) f
 all changed-file groups, migrations, API/event mappings, configuration and the
 report-ready technical explanation.
 
-## Commands and actual outcomes
+## PostgreSQL follow-up
+
+The coordinator full suite now passes with PostgreSQL opt-in enabled:
+**325 passed, 2 skipped** on an isolated PostgreSQL **16.16** server, migrated
+through `0006_approved_requests`. Only the two real-Kafka tests remain skipped.
+This supersedes the PostgreSQL skips in the original run below.
+
+Added hard/flexible v2 checks prove approved terms and the exact saved reservation
+body/key survive a fresh coordinator and a lost-reply replay against PostgreSQL.
+Existing advisory locking, concurrent intake, scheduler and outbox recovery checks
+also pass. Seller/broker responses remain controlled fixtures; no public deployment
+or real seller-stock race is claimed. The local database was shut down afterward.
+
+Reproduction, from `services/coordinator`, with a dedicated migrated PostgreSQL
+16 test database configured through `COORDINATOR_DATABASE_URL`:
+
+```bash
+COORDINATOR_POSTGRES_TESTS=1 COORDINATOR_TRACKER_SOURCE=../tracker python -m pytest -q -rs --junitxml=evidence/postgres-tests.xml
+```
+
+Evidence: [text](postgres-tests.txt), [JUnit](postgres-tests.xml).
+No application behavior or deployment configuration changed in this follow-up.
+
+## Original commands and actual outcomes
 
 Python 3.12; Node 24.22.3; separate Python environments installed from each
 component’s own `requirements-dev.txt`. UI dependencies come from its committed
