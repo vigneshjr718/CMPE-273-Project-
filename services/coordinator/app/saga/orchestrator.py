@@ -80,6 +80,13 @@ class Coordinator:
         if any(line.approved for line in source.lines) and payload.get("line_id"):
             line = next(l for l in source.lines if l.line_id == payload["line_id"])
             payload = {**line.model_dump(mode="json"), **payload}
+            # A later delivery/reconciliation event can reach D before line.reserved.
+            # Carry known actual price forward so ignoring stale events loses no fact.
+            attempt = (await session.get(LineAttempt, payload["attempt_id"])
+                       if payload.get("attempt_id") else None)
+            actual = (attempt.response_payload or {}) if attempt else {}
+            if actual.get("unit_price_cents") is not None:
+                payload.update(unit_price_cents=actual["unit_price_cents"], currency=actual["currency"])
         workflow.state_version += 1
         workflow.updated_at = emitted_at
         # Manual transitions wake parked jobs; an active driver owns its schedule.
@@ -177,9 +184,6 @@ class Coordinator:
                                reservation_id=current.reservation_id)
                 if current.estimated_delivery_at:
                     payload["estimated_delivery_at"] = as_utc(current.estimated_delivery_at).isoformat()
-                if current.response_payload and current.response_payload.get("unit_price_cents") is not None:
-                    payload["unit_price_cents"] = current.response_payload["unit_price_cents"]
-                    payload["currency"] = current.response_payload["currency"]
             await self._emit(session, workflow, event_type, payload)
         logger.info("line_state_changed", extra={"order_id": order_id, "line_id": line_id,
                     "attempt_id": attempt_id, "outcome": target, "reason_code": reason})

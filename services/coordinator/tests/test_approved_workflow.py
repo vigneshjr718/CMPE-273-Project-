@@ -162,6 +162,10 @@ async def test_delivery_uses_hard_deadline_only_and_never_auto_replaces_v2(sessi
     result = await DeliveryPoller(c, seller).run_order("ord-approved")
     assert result["lines"][0]["status"] == "RESERVED"
     assert result["lines"][0]["reason"] == (None if flexible else "DELIVERY_AFTER_DEADLINE")
+    async with sessions() as session:
+        latest = (await session.scalars(select(OutboxEvent).order_by(OutboxEvent.state_version.desc()))).first()
+        assert latest.payload['payload']['unit_price_cents'] == 8000
+        assert latest.payload['payload']['max_unit_price_cents'] == 8500
     await ReplacementCoordinator(c, seller).run_order("ord-approved")
     assert len(seller.calls) == 1
 
