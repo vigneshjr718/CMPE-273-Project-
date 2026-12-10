@@ -33,6 +33,8 @@ from app.service import (
     accept_order,
     accept_sourcing_order,
     as_stored,
+    confirmation_fingerprint,
+    replay_existing_order,
 )
 from app.sourcing_gateway import (
     SourcingGatewayError,
@@ -79,7 +81,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     except asyncio.CancelledError:
                         raise
                     except Exception:
-                        # Pending outbox rows remain durable.
                         pass
 
                     await asyncio.sleep(2)
@@ -306,6 +307,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 idempotency_key or "",
                 owner_id,
             )
+            request_digest = confirmation_fingerprint(body)
+
+            # Check idempotency before plan lookup or validation.
+            async with sessions() as session:
+                replay = await replay_existing_order(
+                    session=session,
+                    idempotency_key=key,
+                    owner_id=owner_id,
+                    request_digest=request_digest,
+                )
+
+            if replay is not None:
+                return replay[0]
 
             async with sessions() as session:
                 plan = await get_owned_plan(
@@ -381,16 +395,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-            async with sessions.begin() as session:
-                result, _ = await accept_sourcing_order(
-                    session=session,
-                    option=validated,
-                    idempotency_key=key,
-                    topic=settings.created_topic,
-                    owner_id=owner_id,
-                )
+            try:
+                async with sessions.begin() as session:
+                    result, _ = await accept_sourcing_order(
+                        session=session,
+                        option=validated,
+                        idempotency_key=key,
+                        topic=settings.created_topic,
+                        owner_id=owner_id,
+                        request_digest=request_digest,
+                    )
 
-            return result
+                return result
+
+            except IntegrityError:
+                async with sessions() as session:
+                    replay = await replay_existing_order(
+                        session=session,
+                        idempotency_key=key,
+                        owner_id=owner_id,
+                        request_digest=request_digest,
+                    )
+
+                if replay is not None:
+                    return replay[0]
+
+                raise
 
         customer = await require_customer(
             http_request,

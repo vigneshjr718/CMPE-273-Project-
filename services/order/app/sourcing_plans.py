@@ -18,6 +18,13 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+
+    return value.astimezone(timezone.utc)
+
+
 async def save_comparison_plan(
     session: AsyncSession,
     owner_id: str,
@@ -33,7 +40,9 @@ async def save_comparison_plan(
         cart=request.model_dump(mode="json"),
         options=comparison.model_dump(mode="json"),
         created_at=now,
-        expires_at=now + timedelta(seconds=PLAN_TTL_SECONDS),
+        expires_at=now + timedelta(
+            seconds=PLAN_TTL_SECONDS
+        ),
     )
 
     session.add(plan)
@@ -59,7 +68,7 @@ async def get_owned_plan(
     if plan is None:
         return None
 
-    if plan.expires_at <= utc_now():
+    if as_utc(plan.expires_at) <= utc_now():
         return None
 
     return plan

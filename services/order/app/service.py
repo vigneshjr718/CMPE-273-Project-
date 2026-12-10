@@ -10,6 +10,7 @@ from app.models import Order, OrderLine, OutboxEvent
 from app.schemas import (
     OrderCreateRequest,
     OrderCreatedPayload,
+    SourcingConfirmRequest,
     SourcingOption,
     StoredOrder,
     StoredOrderLine,
@@ -17,24 +18,34 @@ from app.schemas import (
 )
 
 
-def fingerprint(request: OrderCreateRequest) -> str:
+def _hash_payload(payload: dict) -> str:
     body = json.dumps(
-        request.model_dump(mode="json"),
+        payload,
         sort_keys=True,
         separators=(",", ":"),
     )
 
     return hashlib.sha256(body.encode()).hexdigest()
+
+
+def fingerprint(request: OrderCreateRequest) -> str:
+    return _hash_payload(
+        request.model_dump(mode="json")
+    )
+
+
+def confirmation_fingerprint(
+    request: SourcingConfirmRequest,
+) -> str:
+    return _hash_payload(
+        request.model_dump(mode="json")
+    )
 
 
 def sourcing_fingerprint(option: SourcingOption) -> str:
-    body = json.dumps(
-        option.model_dump(mode="json"),
-        sort_keys=True,
-        separators=(",", ":"),
+    return _hash_payload(
+        option.model_dump(mode="json")
     )
-
-    return hashlib.sha256(body.encode()).hexdigest()
 
 
 def as_stored(
@@ -75,6 +86,49 @@ def _validate_idempotency_key(idempotency_key: str):
         )
 
 
+async def replay_existing_order(
+    session,
+    idempotency_key: str,
+    owner_id: str,
+    request_digest: str,
+) -> tuple[StoredOrder, bool] | None:
+    existing = await session.scalar(
+        select(Order).where(
+            Order.idempotency_key == idempotency_key
+        )
+    )
+
+    if existing is None:
+        return None
+
+    if existing.owner_id != owner_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency-Key is unavailable",
+        )
+
+    if existing.request_fingerprint != request_digest:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Idempotency-Key was already used with "
+                "a different payload"
+            ),
+        )
+
+    lines = list(
+        (
+            await session.scalars(
+                select(OrderLine).where(
+                    OrderLine.order_id == existing.order_id
+                )
+            )
+        ).all()
+    )
+
+    return as_stored(existing, lines), True
+
+
 async def accept_order(
     session,
     request: OrderCreateRequest,
@@ -86,39 +140,15 @@ async def accept_order(
 
     digest = fingerprint(request)
 
-    existing = await session.scalar(
-        select(Order).where(
-            Order.idempotency_key == idempotency_key
-        )
+    replay = await replay_existing_order(
+        session=session,
+        idempotency_key=idempotency_key,
+        owner_id=owner_id,
+        request_digest=digest,
     )
 
-    if existing:
-        if existing.owner_id != owner_id:
-            raise HTTPException(
-                status_code=409,
-                detail="Idempotency-Key is unavailable",
-            )
-
-        if existing.request_fingerprint != digest:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "Idempotency-Key was already used with "
-                    "a different payload"
-                ),
-            )
-
-        lines = list(
-            (
-                await session.scalars(
-                    select(OrderLine).where(
-                        OrderLine.order_id == existing.order_id
-                    )
-                )
-            ).all()
-        )
-
-        return as_stored(existing, lines), True
+    if replay is not None:
+        return replay
 
     now = utc_now()
     order_id = f"ord-{uuid4()}"
@@ -212,45 +242,22 @@ async def accept_sourcing_order(
     idempotency_key: str,
     topic: str,
     owner_id: str,
+    request_digest: str | None = None,
 ) -> tuple[StoredOrder, bool]:
     _validate_idempotency_key(idempotency_key)
     _validate_complete_option(option)
 
-    digest = sourcing_fingerprint(option)
+    digest = request_digest or sourcing_fingerprint(option)
 
-    existing = await session.scalar(
-        select(Order).where(
-            Order.idempotency_key == idempotency_key
-        )
+    replay = await replay_existing_order(
+        session=session,
+        idempotency_key=idempotency_key,
+        owner_id=owner_id,
+        request_digest=digest,
     )
 
-    if existing:
-        if existing.owner_id != owner_id:
-            raise HTTPException(
-                status_code=409,
-                detail="Idempotency-Key is unavailable",
-            )
-
-        if existing.request_fingerprint != digest:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "Idempotency-Key was already used with "
-                    "a different payload"
-                ),
-            )
-
-        lines = list(
-            (
-                await session.scalars(
-                    select(OrderLine).where(
-                        OrderLine.order_id == existing.order_id
-                    )
-                )
-            ).all()
-        )
-
-        return as_stored(existing, lines), True
+    if replay is not None:
+        return replay
 
     now = utc_now()
     order_id = f"ord-{uuid4()}"
@@ -267,7 +274,6 @@ async def accept_sourcing_order(
                 order_id=order_id,
                 part_id=selected.part_id,
                 quantity=selected.quantity,
-                # The legacy needed_by field maps to the preferred date.
                 needed_by=selected.preferred_by,
             )
         )
