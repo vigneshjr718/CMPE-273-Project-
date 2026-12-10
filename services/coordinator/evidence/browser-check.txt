@@ -1,0 +1,5 @@
+
+> test:browser
+> node browser_sourcing.js
+
+{"result":"passed","viewport_mobile":390,"horizontal_overflow":false,"browser_errors":[],"comparisons":2,"confirmations":1,"order_count":1}

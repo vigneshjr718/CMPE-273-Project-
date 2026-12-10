@@ -1,0 +1,23 @@
+................................................................s....... [ 22%]
+........................................................................ [ 44%]
+...................sssssssssssssss...................................... [ 66%]
+........................................................................ [ 88%]
+.....................................                                    [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_intake_benchmark.py:91: requires explicit migrated PostgreSQL opt-in
+SKIPPED [1] tests/test_postgres_reservations.py:59: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:71: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:86: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:143: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:174: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:185: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:214: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:226: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:262: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:301: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:336: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:382: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:409: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:425: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+SKIPPED [1] tests/test_postgres_reservations.py:465: set COORDINATOR_POSTGRES_TESTS=1 to use the local migrated PostgreSQL
+309 passed, 16 skipped in 27.95s
