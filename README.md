@@ -149,7 +149,7 @@ Run every command from the repository root in a **bash** shell. On Windows, use 
 | Need | Version / size | Check |
 |---|---|---|
 | Docker with Compose v2 | Engine 24+ and **Compose 2.24 or newer**. The compose file uses `env_file: required:`, which needs 2.24 | `docker compose version` |
-| Memory for Docker | About 1.5 GB while running; Kafka is about 0.6 GB of it. Give Docker at least **4 GB**. A machine with 8 GB of RAM is comfortable | Docker Desktop → Settings → Resources |
+| Memory for Docker | About 1.5–2.5 GB while running (measured 2.3 GiB on the VM; Kafka about 1 GB). Give Docker at least **4 GB**. A machine with 8 GB of RAM is comfortable | Docker Desktop → Settings → Resources |
 | Disk | About 3 GB for images | |
 | git, openssl, curl | any recent version | `git --version`, `openssl version`, `curl --version` |
 | Python 3.12 and Node 18+ | only for running the tests (section "Tests") | |
@@ -507,7 +507,7 @@ integrated runtime, including the customer UI.
 | Tracker implementation and tests | [Tracker guide](services/tracker/README.md) | Projection, Status API, and test instructions. |
 | Operational procedures | [Runbook](docs/runbook.md) | Runtime diagnosis and recovery procedures. |
 | Cloud acceptance run (D) | [docs/evidence/acceptance-20261207T025101Z](docs/evidence/acceptance-20261207T025101Z/summary.md) | 14/14 checks on the GCP VM through the proxy: normal, multi-seller, invalid input, last-unit race, duplicates, lost reply, slow seller, restart, recreation, backup/restore, tracker replay. |
-| Storage encryption benchmark (D) | [Storage analysis §2.5](docs/storage-analysis.md#25-measured-encryption-overhead) | LUKS vs plain disk on the VM: no throughput cost; +0.56 ms per synced write. |
+| Storage encryption benchmark (D) | [Storage analysis §2.5](docs/storage-analysis.md#25-measured-encryption-overhead) | LUKS vs plain disk on the VM: no measurable cost for sequential (bulk) I/O, random reads or pgbench; random 4 KB writes 1.9% slower; synced 8 KB writes 18.6% slower (about +0.6 ms each, 2.47 → 3.03 ms). |
 
 Still to record: the deployed customer sourcing flow, real Google sign-in on the VM, and final
 report/demo evidence. B's measured local intake results are in
