@@ -10,7 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import require_customer, router as auth_router, scoped_key
+from app.auth import (
+    require_customer,
+    router as auth_router,
+    scoped_key,
+)
 from app.catalog import CatalogUnavailable, aggregate_catalog
 from app.config import Settings
 from app.db import make_engine, make_sessions
@@ -18,9 +22,27 @@ from app.models import Order, OrderLine
 from app.schemas import (
     CatalogResponse,
     OrderCreateRequest,
+    SourcingCompareRequest,
+    SourcingCompareResponse,
+    SourcingConfirmRequest,
+    SourcingPlanResponse,
+    SourcingValidateRequest,
     StoredOrder,
 )
-from app.service import accept_order, as_stored
+from app.service import (
+    accept_order,
+    accept_sourcing_order,
+    as_stored,
+)
+from app.sourcing_gateway import (
+    SourcingGatewayError,
+    compare as coordinator_compare,
+    validate as coordinator_validate,
+)
+from app.sourcing_plans import (
+    get_owned_plan,
+    save_comparison_plan,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -57,8 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     except asyncio.CancelledError:
                         raise
                     except Exception:
-                        # Keep the API available during Kafka outages.
-                        # Pending outbox rows remain in the database.
+                        # Pending outbox rows remain durable.
                         pass
 
                     await asyncio.sleep(2)
@@ -94,7 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response = await call_next(request)
 
         if request.url.path.startswith(
-            ("/auth/", "/orders", "/status/")
+            ("/auth/", "/orders", "/status/", "/sourcing/")
         ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -148,13 +169,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/catalog",
         response_model=CatalogResponse,
     )
-    async def get_catalog(
-        search: str | None = Query(
-            default=None,
+    async def catalog(
+        search: str = Query(
+            default="",
             max_length=100,
         ),
-        category: str | None = Query(
-            default=None,
+        category: str = Query(
+            default="",
             max_length=60,
         ),
         limit: int = Query(
@@ -170,11 +191,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         try:
             items, has_more, incomplete = await aggregate_catalog(
-                settings,
-                search,
-                category,
-                limit,
-                offset,
+                settings=settings,
+                search=search,
+                category=category,
+                limit=limit,
+                offset=offset,
             )
 
         except CatalogUnavailable:
@@ -197,29 +218,186 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.post(
-        "/orders",
-        response_model=StoredOrder,
-        status_code=202,
+        "/sourcing/compare",
+        response_model=SourcingPlanResponse,
     )
-    async def create_order(
-        request: OrderCreateRequest,
+    async def compare_sourcing(
+        body: SourcingCompareRequest,
         http_request: Request,
-        idempotency_key: str | None = Header(
-            default=None,
-            alias="Idempotency-Key",
-        ),
     ):
         customer = await require_customer(
             http_request,
             mutation=True,
         )
 
-        owner_id = (
-            customer.user_id
-            if customer
-            else None
+        if customer is None:
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "code": "AUTH_REQUIRED",
+                    "message": (
+                        "Sign-in is required for sourcing comparison"
+                    ),
+                },
+            )
+
+        try:
+            comparison = await coordinator_compare(
+                http_request.app.state.auth_http,
+                settings,
+                body,
+            )
+
+        except SourcingGatewayError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={
+                    "code": exc.code,
+                    "message": exc.message,
+                },
+            )
+
+        async with sessions.begin() as session:
+            plan = await save_comparison_plan(
+                session=session,
+                owner_id=customer.user_id,
+                request=body,
+                comparison=comparison,
+            )
+
+        return SourcingPlanResponse(
+            plan_id=plan.plan_id,
+            expires_at=plan.expires_at,
+            **comparison.model_dump(),
         )
 
+    @app.post(
+        "/orders",
+        response_model=StoredOrder,
+        status_code=202,
+    )
+    async def create_order(
+        body: OrderCreateRequest | SourcingConfirmRequest,
+        http_request: Request,
+        idempotency_key: str | None = Header(
+            default=None,
+            alias="Idempotency-Key",
+        ),
+    ):
+        if isinstance(body, SourcingConfirmRequest):
+            customer = await require_customer(
+                http_request,
+                mutation=True,
+            )
+
+            if customer is None:
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "code": "AUTH_REQUIRED",
+                        "message": (
+                            "Sign-in is required to confirm an order"
+                        ),
+                    },
+                )
+
+            owner_id = customer.user_id
+            key = scoped_key(
+                idempotency_key or "",
+                owner_id,
+            )
+
+            async with sessions() as session:
+                plan = await get_owned_plan(
+                    session=session,
+                    owner_id=owner_id,
+                    plan_id=body.plan_id,
+                )
+
+            if plan is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={
+                        "code": "PLAN_NOT_FOUND",
+                        "message": (
+                            "The sourcing plan was not found "
+                            "or has expired"
+                        ),
+                    },
+                )
+
+            try:
+                comparison = SourcingCompareResponse.model_validate(
+                    plan.options
+                )
+
+                selected_option = next(
+                    (
+                        option
+                        for option in comparison.options
+                        if option.option_id == body.option_id
+                    ),
+                    None,
+                )
+
+                if selected_option is None:
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "code": "OPTION_NOT_FOUND",
+                            "message": (
+                                "The selected sourcing option "
+                                "is invalid"
+                            ),
+                        },
+                    )
+
+                if not selected_option.complete:
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "code": "PLAN_INCOMPLETE",
+                            "message": (
+                                "The selected sourcing option "
+                                "is incomplete"
+                            ),
+                        },
+                    )
+
+                validated = await coordinator_validate(
+                    http_request.app.state.auth_http,
+                    settings,
+                    SourcingValidateRequest.model_validate(
+                        selected_option.model_dump()
+                    ),
+                )
+
+            except SourcingGatewayError as exc:
+                return JSONResponse(
+                    status_code=exc.status_code,
+                    content={
+                        "code": exc.code,
+                        "message": exc.message,
+                    },
+                )
+
+            async with sessions.begin() as session:
+                result, _ = await accept_sourcing_order(
+                    session=session,
+                    option=validated,
+                    idempotency_key=key,
+                    topic=settings.created_topic,
+                    owner_id=owner_id,
+                )
+
+            return result
+
+        customer = await require_customer(
+            http_request,
+            mutation=True,
+        )
+
+        owner_id = customer.user_id if customer else None
         key = scoped_key(
             idempotency_key or "",
             owner_id,
@@ -230,7 +408,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 async with sessions.begin() as session:
                     result, _ = await accept_order(
                         session,
-                        request,
+                        body,
                         key,
                         settings.created_topic,
                         owner_id,
@@ -253,15 +431,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         customer = await require_customer(request)
 
         async with sessions() as session:
-            order = await session.get(
-                Order,
-                order_id,
-            )
+            order = await session.get(Order, order_id)
 
             if not order or order.owner_id != (
-                customer.user_id
-                if customer
-                else None
+                customer.user_id if customer else None
             ):
                 raise HTTPException(
                     status_code=404,
@@ -303,10 +476,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
         async with sessions() as session:
-            order = await session.get(
-                Order,
-                order_id,
-            )
+            order = await session.get(Order, order_id)
 
             if settings.auth_enabled:
                 if not order or order.owner_id != customer.user_id:
@@ -314,6 +484,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         status_code=404,
                         detail="order not found",
                     )
+
             elif order and order.owner_id is not None:
                 raise HTTPException(
                     status_code=404,
@@ -341,12 +512,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers = {}
 
             if "Retry-After" in upstream.headers:
-                headers["Retry-After"] = upstream.headers[
-                    "Retry-After"
-                ]
+                headers["Retry-After"] = (
+                    upstream.headers["Retry-After"]
+                )
 
             return JSONResponse(
-                upstream.json(),
+                content=upstream.json(),
                 status_code=upstream.status_code,
                 headers=headers,
             )

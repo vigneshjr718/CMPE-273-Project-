@@ -8,6 +8,10 @@ from app.config import Settings
 from app.schemas import CatalogItem
 
 
+PAGE_SIZE = 100
+MAX_SELLER_ITEMS = 100000
+
+
 class CatalogUnavailable(Exception):
     pass
 
@@ -16,56 +20,131 @@ class CatalogUnavailable(Exception):
 class SellerCatalogResult:
     seller_id: str
     items: list[CatalogItem]
-    has_more: bool
+
+
+def _parse_catalog_page(
+    body: object,
+    seller_id: str,
+    requested_offset: int,
+) -> tuple[list[CatalogItem], bool]:
+    if not isinstance(body, dict):
+        raise CatalogUnavailable(
+            f"{seller_id} returned a non-object catalog response"
+        )
+
+    required_fields = {
+        "items",
+        "limit",
+        "offset",
+        "has_more",
+    }
+
+    if not required_fields.issubset(body):
+        raise CatalogUnavailable(
+            f"{seller_id} returned an incomplete catalog response"
+        )
+
+    if (
+        not isinstance(body["items"], list)
+        or not isinstance(body["limit"], int)
+        or not isinstance(body["offset"], int)
+        or not isinstance(body["has_more"], bool)
+    ):
+        raise CatalogUnavailable(
+            f"{seller_id} returned invalid catalog fields"
+        )
+
+    if body["offset"] != requested_offset:
+        raise CatalogUnavailable(
+            f"{seller_id} returned an unexpected catalog offset"
+        )
+
+    try:
+        items = [
+            CatalogItem.model_validate(item)
+            for item in body["items"]
+        ]
+    except (ValidationError, TypeError) as exc:
+        raise CatalogUnavailable(
+            f"{seller_id} returned malformed catalog items"
+        ) from exc
+
+    if body["has_more"] and not items:
+        raise CatalogUnavailable(
+            f"{seller_id} returned an empty page with has_more=true"
+        )
+
+    return items, body["has_more"]
 
 
 async def _fetch_seller_catalog(
     client: httpx.AsyncClient,
     seller_id: str,
     base_url: str,
-    search: str | None,
-    category: str | None,
+    search: str,
+    category: str,
 ) -> SellerCatalogResult:
-    params: dict[str, str | int] = {
-        "limit": 100,
-        "offset": 0,
-    }
+    all_items: list[CatalogItem] = []
+    offset = 0
 
-    if search:
-        params["search"] = search
+    while True:
+        params = {
+            "limit": PAGE_SIZE,
+            "offset": offset,
+        }
 
-    if category:
-        params["category"] = category
+        if search:
+            params["search"] = search
 
-    response = await client.get(
-        f"{base_url.rstrip('/')}/catalog",
-        params=params,
-    )
-    response.raise_for_status()
+        if category:
+            params["category"] = category
 
-    body = response.json()
+        try:
+            response = await client.get(
+                f"{base_url.rstrip('/')}/catalog",
+                params=params,
+            )
+            response.raise_for_status()
+            body = response.json()
 
-    try:
-        items = [
-            CatalogItem.model_validate(item)
-            for item in body.get("items", [])
-        ]
-    except ValidationError as exc:
-        raise CatalogUnavailable(
-            f"Invalid catalog response from {seller_id}"
-        ) from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise CatalogUnavailable(
+                f"{seller_id} catalog request failed"
+            ) from exc
+
+        items, has_more = _parse_catalog_page(
+            body=body,
+            seller_id=seller_id,
+            requested_offset=offset,
+        )
+
+        all_items.extend(items)
+
+        if len(all_items) > MAX_SELLER_ITEMS:
+            raise CatalogUnavailable(
+                f"{seller_id} returned too many catalog items"
+            )
+
+        if not has_more:
+            break
+
+        offset += PAGE_SIZE
+
+        if offset > MAX_SELLER_ITEMS:
+            raise CatalogUnavailable(
+                f"{seller_id} catalog pagination exceeded its limit"
+            )
 
     return SellerCatalogResult(
         seller_id=seller_id,
-        items=items,
-        has_more=bool(body.get("has_more", False)),
+        items=all_items,
     )
 
 
 async def aggregate_catalog(
     settings: Settings,
-    search: str | None,
-    category: str | None,
+    search: str,
+    category: str,
     limit: int,
     offset: int,
 ) -> tuple[list[CatalogItem], bool, bool]:
@@ -79,11 +158,11 @@ async def aggregate_catalog(
     async with httpx.AsyncClient(timeout=timeout) as client:
         requests = [
             _fetch_seller_catalog(
-                client,
-                seller_id,
-                base_url,
-                search,
-                category,
+                client=client,
+                seller_id=seller_id,
+                base_url=base_url,
+                search=search,
+                category=category,
             )
             for seller_id, base_url in sorted(
                 settings.seller_url_map.items()
@@ -124,10 +203,6 @@ async def aggregate_catalog(
     ]
 
     page = ordered[offset : offset + limit]
-
-    has_more = (
-        len(ordered) > offset + limit
-        or any(result.has_more for result in results)
-    )
+    has_more = len(ordered) > offset + limit
 
     return page, has_more, incomplete

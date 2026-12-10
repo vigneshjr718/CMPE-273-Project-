@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -88,6 +88,126 @@ class OrderCreatedEvent(ContractModel):
     producer: str = "order"
     occurred_at: datetime
     payload: OrderCreatedPayload
+
+
+SourcingPolicy = Literal[
+    "fastest_by_deadline",
+    "cheapest_by_deadline",
+    "cheapest_flexible",
+    "custom",
+]
+
+
+class SourcingLineRequest(ContractModel):
+    client_line_id: Identifier
+    part_id: Identifier
+    quantity: int = Field(strict=True, gt=0, le=10000)
+    preferred_by: AwareDatetime
+    hard_deadline: AwareDatetime | None = None
+
+
+class SourcingCompareRequest(ContractModel):
+    lines: list[SourcingLineRequest] = Field(
+        min_length=1,
+        max_length=20,
+    )
+    line_policies: dict[Identifier, SourcingPolicy] = Field(
+        default_factory=dict,
+    )
+
+    @model_validator(mode="after")
+    def validate_line_ids(self):
+        line_ids = [line.client_line_id for line in self.lines]
+
+        if len(line_ids) != len(set(line_ids)):
+            raise ValueError(
+                "client_line_id must be unique within the request"
+            )
+
+        policy_ids = set(self.line_policies)
+
+        if policy_ids and policy_ids != set(line_ids):
+            raise ValueError(
+                "line_policies must contain every client_line_id exactly once"
+            )
+
+        return self
+
+
+class SourcingOptionLine(ContractModel):
+    client_line_id: Identifier
+    part_id: Identifier
+    quantity: int = Field(strict=True, gt=0, le=10000)
+    preferred_by: AwareDatetime
+    hard_deadline: AwareDatetime | None = None
+    policy: SourcingPolicy
+    seller_id: Identifier | None = None
+    unit_price_cents: int | None = Field(
+        default=None,
+        strict=True,
+        ge=0,
+    )
+    currency: Literal["USD"] | None = None
+    estimated_delivery_at: AwareDatetime | None = None
+    reason_code: str | None = None
+
+
+class SourcingOption(ContractModel):
+    option_id: Identifier
+    policy: SourcingPolicy
+    complete: bool
+    currency: Literal["USD"] | None = None
+    parts_subtotal_cents: int | None = Field(
+        default=None,
+        strict=True,
+        ge=0,
+    )
+    all_parts_eta: AwareDatetime | None = None
+    lines: list[SourcingOptionLine] = Field(
+        min_length=1,
+        max_length=20,
+    )
+
+    @model_validator(mode="after")
+    def validate_option_lines(self):
+        line_ids = [line.client_line_id for line in self.lines]
+
+        if len(line_ids) != len(set(line_ids)):
+            raise ValueError(
+                "client_line_id must be unique within an option"
+            )
+
+        return self
+
+
+class SourcingExclusion(ContractModel):
+    seller_id: Identifier
+    policy: SourcingPolicy | None = None
+    code: str
+
+
+class SourcingCompareResponse(ContractModel):
+    comparison_incomplete: bool
+    options: list[SourcingOption]
+    exclusions: dict[Identifier, list[SourcingExclusion]]
+
+
+class SourcingPlanResponse(SourcingCompareResponse):
+    plan_id: Identifier
+    expires_at: AwareDatetime
+
+
+class SourcingConfirmRequest(ContractModel):
+    plan_id: Identifier
+    option_id: Identifier
+
+
+class SourcingValidateRequest(SourcingOption):
+    pass
+
+
+class SourcingValidateResponse(SourcingOption):
+    pass
 
 
 def utc_now() -> datetime:

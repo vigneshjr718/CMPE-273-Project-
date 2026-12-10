@@ -15,10 +15,19 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr(
         "sqlite+aiosqlite:///./order.db"
     )
+
     kafka_bootstrap_servers: str = "localhost:9092"
     created_topic: str = "order.created"
     kafka_enabled: bool = False
+
     tracker_base_url: str = "http://localhost:8004"
+
+    coordinator_base_url: str = "http://localhost:8000"
+    coordinator_request_timeout_seconds: float = Field(
+        default=10.0,
+        ge=0.1,
+        le=30.0,
+    )
 
     seller_urls: str = (
         '{"seller-1":"http://seller-1:8101",'
@@ -27,6 +36,7 @@ class Settings(BaseSettings):
         '"seller-4":"http://seller-4:8104",'
         '"seller-5":"http://seller-5:8105"}'
     )
+
     seller_request_timeout_seconds: float = Field(
         default=3.0,
         ge=0.1,
@@ -37,19 +47,23 @@ class Settings(BaseSettings):
     auth_public_url: str = "http://localhost:8080"
     auth_allow_insecure_http: bool = False
     auth_providers: str = "google"
+
     supabase_url: str = ""
     supabase_publishable_key: str = ""
+
     auth_session_seconds: int = Field(
         default=3600,
         ge=60,
         le=28800,
     )
+
     log_level: str = Field(default="INFO")
 
     @field_validator("log_level")
     @classmethod
     def valid_level(cls, value: str) -> str:
         value = value.upper()
+
         if value not in {
             "DEBUG",
             "INFO",
@@ -58,6 +72,7 @@ class Settings(BaseSettings):
             "CRITICAL",
         }:
             raise ValueError("unsupported log level")
+
         return value
 
     @property
@@ -91,9 +106,9 @@ class Settings(BaseSettings):
     def providers(self) -> list[str]:
         return list(
             dict.fromkeys(
-                p.strip()
-                for p in self.auth_providers.split(",")
-                if p.strip()
+                provider.strip()
+                for provider in self.auth_providers.split(",")
+                if provider.strip()
             )
         )
 
