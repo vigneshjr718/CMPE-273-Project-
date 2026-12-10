@@ -10,7 +10,7 @@ depends_on = None
 
 def upgrade():
     op.create_table("attempt_requests",
-        sa.Column("attempt_id", sa.String(36), sa.ForeignKey("line_attempts.attempt_id"), primary_key=True),
+        sa.Column("attempt_id", sa.String(36), sa.ForeignKey("line_attempts.attempt_id", ondelete="CASCADE"), primary_key=True),
         sa.Column("payload", sa.JSON(), nullable=False))
 
 

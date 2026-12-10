@@ -132,7 +132,9 @@ ID and does not rewrite workflows, stock, keys or outbox. Approved line terms st
 in the existing durable `workflows.payload`; no invented legacy approvals.
 Each new attempt saves its exact request body in the same transaction as its key,
 before seller IO. Pre-migration legacy attempts retain their legacy replay path.
-A downgrade refuses to discard populated request evidence. Keep the normal
+Request evidence follows deliberate deletion of its owning attempt so existing
+scoped synthetic-demo cleanup remains valid. A downgrade refuses to discard
+populated request evidence. Keep the normal
 backup and assess v2/event compatibility before rollback; code-only rollback is
 not established as safe.
 

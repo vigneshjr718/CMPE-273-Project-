@@ -88,7 +88,7 @@ class WorkflowLine(Base):
 class AttemptRequest(Base):
     """Immutable wire body committed before IO; absent for pre-migration attempts."""
     __tablename__ = "attempt_requests"
-    attempt_id: Mapped[str] = mapped_column(ForeignKey("line_attempts.attempt_id"), primary_key=True)
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("line_attempts.attempt_id", ondelete="CASCADE"), primary_key=True)
     payload: Mapped[dict] = mapped_column(JSON)
 
 

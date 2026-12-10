@@ -235,3 +235,31 @@ async def test_approved_request_migration_preserves_evidence_and_blocks_destruct
             assert (await session.get(Workflow, 'ord-v2')).payload == {'approved': 'unchanged'}
     finally:
         await engine.dispose()
+
+
+async def test_scoped_attempt_cleanup_removes_only_its_own_request_evidence(migrated_database):
+    # Existing opt-in Postgres/demo cleanup deletes its unique synthetic attempts.
+    # Their child evidence must follow that deletion without breaking FK constraints.
+    from sqlalchemy import delete, text
+    from app.models import AttemptRequest, LineAttempt
+    engine = create_async_engine(migrated_database)
+    sessions = async_sessionmaker(engine)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text('PRAGMA foreign_keys=ON'))
+        async with sessions.begin() as session:
+            session.add(Workflow(order_id='cleanup-test', payload={}))
+            await session.flush()
+            for i in range(2):
+                session.add(LineAttempt(attempt_id=f'cleanup-{i}', order_id='cleanup-test', line_id=f'line-{i}',
+                    seller_id='seller-1', attempt_number=1, operation_key=f'key-{i}'))
+            await session.flush()
+            for i in range(2):
+                session.add(AttemptRequest(attempt_id=f'cleanup-{i}', payload={'saved': i}))
+        async with sessions.begin() as session:
+            await session.execute(delete(LineAttempt).where(LineAttempt.attempt_id == 'cleanup-0'))
+        async with sessions() as session:
+            assert await session.get(AttemptRequest, 'cleanup-0') is None
+            assert (await session.get(AttemptRequest, 'cleanup-1')).payload == {'saved': 1}
+    finally:
+        await engine.dispose()
