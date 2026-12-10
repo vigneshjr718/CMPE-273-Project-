@@ -62,7 +62,14 @@ infra/cloud/deploy.sh                   # pull the checked-out branch; build + s
 infra/cloud/deploy.sh --list            # only show what would be deployed / skipped
 infra/cloud/deploy.sh tracker           # exactly this service (plus dependencies)
 DEPLOY_BRANCH=main infra/cloud/deploy.sh tracker   # switch branches (e.g. after the PR merges)
+infra/cloud/deploy.sh --no-pull tracker # deploy the checkout as it is (local rehearsal branches)
 ```
+Every deploy first runs `scripts/backup.sh` while Postgres is up, because services apply their
+schema migrations on start. Set `SKIP_BACKUP=1` only when you know you don't need it. After
+startup it watches `coordinator-relay` for 20 s (`RELAY_CHECK_SECONDS`). The deploy fails if the
+relay is crash-looping or logged `outbox_relay_stopped`: the containers look up, but the tracker
+gets no new events. For local rehearsals only, `ALLOW_LOCAL_ONLY_ENV=1 SKIP_DATA_DISK_CHECK=1`
+accepts the placeholder passwords and a machine without the encrypted disk.
 The default deploys proxy, order, coordinator, coordinator-intake, coordinator-relay,
 coordinator-worker, seller-1..5 and tracker.
 Each deploy recreates the proxy, so Caddy loads the checked-out `infra/proxy/Caddyfile`. Caddy
