@@ -180,6 +180,9 @@ services:
       ORDER_CREATED_TOPIC: order.created
       ORDER_KAFKA_ENABLED: "true"
       ORDER_TRACKER_BASE_URL: http://tracker:8004
+      # A's sourcing gateway calls B's internal /sourcing/compare and /sourcing/validate.
+      # Fixed internal address (A's default http://localhost:8000 does not work in compose).
+      ORDER_COORDINATOR_BASE_URL: http://coordinator:8002
       # Customer sign-in (A, PR #28), from infra/.env. Off unless ORDER_AUTH_ENABLED=true.
       # When on, A's settings require an exact public origin, an https Supabase URL and the
       # publishable key; order-migrate loads the same settings, so a bad value stops the

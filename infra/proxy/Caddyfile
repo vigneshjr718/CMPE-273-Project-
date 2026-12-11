@@ -1,6 +1,8 @@
 # Public entry point (the only service with a published port). Owner: D, routes agreed with A.
 #   /api/status/*  -> order:8001 -> tracker:8004 (customer ownership gate)
 #   /api/orders*   -> order:8001    (/api stripped: /orders, /orders/{id})
+#   /api/catalog, /api/sourcing/compare -> order:8001 (/api stripped; A's catalog and
+#                  signed-in comparison gateway, which calls the coordinator internally)
 #   everything else -> order:8001   (the web page at /)
 # Sellers (and their /admin/* fault injection), the coordinator, Postgres and Kafka have no
 # route here, so they are unreachable from outside.
@@ -13,6 +15,14 @@
 	# OAuth callbacks contain short-lived codes; do not put them in access logs.
 	log_skip /auth/*
 	handle /api/status/* {
+		uri strip_prefix /api
+		reverse_proxy order:8001
+	}
+	handle /api/catalog {
+		uri strip_prefix /api
+		reverse_proxy order:8001
+	}
+	handle /api/sourcing/compare {
 		uri strip_prefix /api
 		reverse_proxy order:8001
 	}
