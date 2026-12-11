@@ -536,3 +536,34 @@ async def test_parallel_same_key_confirmations_replay_one_order(
                 first.json()["order_id"]
                 == second.json()["order_id"]
             )
+
+
+def test_incomplete_hard_option_without_deadline_is_allowed():
+    preferred = datetime.now(timezone.utc) + timedelta(days=5)
+
+    option = SourcingOption(
+        option_id="incomplete",
+        policy="fastest_by_deadline",
+        complete=False,
+        currency=None,
+        parts_subtotal_cents=None,
+        all_parts_eta=None,
+        lines=[
+            SourcingOptionLine(
+                client_line_id="line-1",
+                part_id="PART-0002",
+                quantity=1,
+                preferred_by=preferred,
+                hard_deadline=None,
+                policy="fastest_by_deadline",
+                seller_id=None,
+                unit_price_cents=None,
+                currency=None,
+                estimated_delivery_at=None,
+                reason_code="HARD_DEADLINE_REQUIRED",
+            )
+        ],
+    )
+
+    assert option.complete is False
+    assert option.lines[0].hard_deadline is None

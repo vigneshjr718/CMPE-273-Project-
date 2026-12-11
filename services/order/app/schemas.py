@@ -124,7 +124,10 @@ class SourcingCompareRequest(ContractModel):
 
     @model_validator(mode="after")
     def validate_line_ids(self):
-        line_ids = [line.client_line_id for line in self.lines]
+        line_ids = [
+            line.client_line_id
+            for line in self.lines
+        ]
 
         if len(line_ids) != len(set(line_ids)):
             raise ValueError(
@@ -161,25 +164,22 @@ class SourcingOptionLine(ContractModel):
 
     @model_validator(mode="after")
     def validate_timing(self):
-        if self.policy == "cheapest_flexible":
-            if self.hard_deadline is not None:
-                raise ValueError(
-                    "Flexible lines must have null hard_deadline"
-                )
+        if (
+            self.policy == "cheapest_flexible"
+            and self.hard_deadline is not None
+        ):
+            raise ValueError(
+                "Flexible lines must have null hard_deadline"
+            )
 
-        else:
-            if self.hard_deadline is None:
-                raise ValueError(
-                    "Hard-policy lines require hard_deadline"
-                )
-
-            if (
-                self.estimated_delivery_at is not None
-                and self.estimated_delivery_at > self.hard_deadline
-            ):
-                raise ValueError(
-                    "estimated delivery must be on or before hard deadline"
-                )
+        if (
+            self.estimated_delivery_at is not None
+            and self.hard_deadline is not None
+            and self.estimated_delivery_at > self.hard_deadline
+        ):
+            raise ValueError(
+                "estimated delivery must be on or before hard deadline"
+            )
 
         return self
 
@@ -202,12 +202,28 @@ class SourcingOption(ContractModel):
 
     @model_validator(mode="after")
     def validate_option_lines(self):
-        line_ids = [line.client_line_id for line in self.lines]
+        line_ids = [
+            line.client_line_id
+            for line in self.lines
+        ]
 
         if len(line_ids) != len(set(line_ids)):
             raise ValueError(
                 "client_line_id must be unique within an option"
             )
+
+        if self.complete:
+            for line in self.lines:
+                if line.policy == "cheapest_flexible":
+                    if line.hard_deadline is not None:
+                        raise ValueError(
+                            "Flexible lines must have null hard_deadline"
+                        )
+
+                elif line.hard_deadline is None:
+                    raise ValueError(
+                        "Complete hard-policy lines require hard_deadline"
+                    )
 
         return self
 
