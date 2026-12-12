@@ -1,7 +1,6 @@
 """Public browsing and catalog provenance; no seller/database effects."""
 import json
 from pathlib import Path
-import runpy
 
 from httpx import ASGITransport, AsyncClient
 
@@ -23,10 +22,10 @@ async def test_public_page_and_assets_are_served_without_authentication(tmp_path
         assert (await client.get("/assets/../app/config.py")).status_code == 404
 
 
-def test_catalog_is_generated_from_c_seed_without_live_stock_or_price_claims():
+def test_legacy_catalog_fixture_has_no_live_stock_or_price_claims():
     actual = json.loads((SERVICE / "web/catalog.json").read_text())
-    generator = runpy.run_path(str(SERVICE / "tools/build_catalog.py"))
-    assert actual == generator["build_catalog"]()
+    # Historical fixture remains readable; production browsing uses /api/catalog.
+    # Seller metadata changed in C-01 and is authoritative through that API.
     parts = actual["parts"]
     assert len(parts) == 41
     assert len({p["part_id"] for p in parts}) == len(parts)

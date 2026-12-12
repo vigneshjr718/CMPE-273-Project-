@@ -1,0 +1,44 @@
+
+> test
+> node --test *.cjs
+
+✔ anonymous browsing works; adding a part and tracking request real login (172.139159ms)
+✔ session CSRF is sent and sign-out clears private cart, plans, tracking and recent IDs (102.735633ms)
+✔ Google return restores selected catalog part without adding, comparing or ordering (23.99493ms)
+✔ auth outage leaves browsing available and cannot create a list anonymously (40.766949ms)
+✔ disabled authentication cannot silently bypass sign-in for sourcing (39.559706ms)
+✔ public catalog uses server search/pagination and adds/removes real parts without orders (459.579391ms)
+✔ comparison is deliberate and confirmation submits only stored plan references (132.511671ms)
+✔ lost confirmation reply preserves same body and key without creating a second order (52.450414ms)
+✔ uncertain cancellation remains visibly pending (60.995413ms)
+✔ seller markup is escaped in tracking (43.383501ms)
+✔ uncertain acceptance retains the same key across reload and intervening edits (2.085688ms)
+✔ successful acceptance allows an intentional new order with the same parts (0.431018ms)
+✔ blocked browser storage still protects same-page retries (0.667698ms)
+✔ multiple parts retain quantities and distinct deadlines normalized to UTC (1.16876ms)
+✔ empty orders, fractional quantities and expired/invalid dates are rejected (0.660498ms)
+✔ late response from an aborted earlier lookup cannot replace the newer order (6.320376ms)
+✔ nonterminal reserved status continues polling until actual terminal evidence (11.317013ms)
+✔ transient status failure retries without inventing an order failure (2.653148ms)
+✔ unknown manual lookup is not falsely described as an accepted order (20.641777ms)
+✔ a POST timeout does not discard its uncertain operation key (6.416729ms)
+✔ unknown statuses remain in progress and uncertain outcomes are not labelled failed (0.396657ms)
+✔ API-controlled strings are escaped before HTML rendering (0.630664ms)
+✔ new comparisons bound list size and preserve flexible preferred date without a fake hard deadline (1.065297ms)
+✔ confirmation references only a complete unexpired server snapshot (0.387154ms)
+✔ P0 custom priorities request a fourth server-calculated plan and invalidate stale custom choices (272.39087ms)
+✔ incomplete comparisons cannot be confirmed {"incomplete":true} (49.238069ms)
+✔ incomplete comparisons cannot be confirmed {"noOffers":true} (41.540654ms)
+✔ plan expiry blocks confirmation and preserves cart for a new comparison (195.737447ms)
+✔ changed offers require review and retain customer entries (52.888272ms)
+✔ uncertain confirmation survives reload and can be recovered after plan expiry (70.525131ms)
+✔ account switches hide another customer’s plans and restore only owned cart (33.361595ms)
+✔ catalog unavailable and empty states can recover (293.972227ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1833.242263

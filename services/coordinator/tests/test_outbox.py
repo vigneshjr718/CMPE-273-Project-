@@ -10,6 +10,7 @@ import pytest_asyncio
 from sqlalchemy import event as sql_event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.config import Settings
 from app.models import Base, OutboxEvent, Workflow
@@ -239,3 +240,31 @@ async def test_shutdown_is_bounded_when_idempotent_producer_cannot_flush():
         ):
             pass
     producer.stop.assert_awaited_once()
+
+
+async def test_v2_then_v1_publish_without_blocking_or_rewriting(sessions, now):
+    await seed(sessions, now)
+    async with sessions.begin() as session:
+        first = (await session.scalars(select(OutboxEvent).where(
+            OutboxEvent.state_version == 1))).one()
+        first.payload = {**first.payload, "schema_version": 2}
+    saved = [row.payload for row in await rows(sessions)]
+    publisher = RecordingPublisher()
+    assert await relay(sessions, publisher).run_once() == 3
+    assert [json.loads(record.value) for record in publisher.records] == saved
+    assert [event["schema_version"] for event in saved] == [2, 1, 1]
+    assert all(row.published_at is not None for row in await rows(sessions))
+
+
+@pytest.mark.parametrize("version", [None, 0, 3, "1", "2", True, 1.0, 2.0])
+async def test_unsupported_schema_version_stays_pending(sessions, now, version):
+    await seed(sessions, now, versions=(1,))
+    async with sessions.begin() as session:
+        row = (await session.scalars(select(OutboxEvent))).one()
+        row.payload = {**row.payload, "schema_version": version}
+        flag_modified(row, "payload")
+    publisher = RecordingPublisher()
+    with pytest.raises(OutboxDataError, match="schema version"):
+        await relay(sessions, publisher).run_once()
+    assert not publisher.records
+    assert (await rows(sessions))[0].published_at is None

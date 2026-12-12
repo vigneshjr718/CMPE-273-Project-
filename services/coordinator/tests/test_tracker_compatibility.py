@@ -179,3 +179,4 @@ def test_event_catalog_matches_producer_literals():
                 ):
                     emitted.add(node.value)
     assert emitted == catalog
+    assert "line.plan_changed" in emitted

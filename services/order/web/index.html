@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Explore repair parts, build one order, and follow progress across five sellers with PartStream."
+      content="Explore repair parts, build one order, and follow progress across competing suppliers with PartStream."
     />
     <title>PartStream — Parts that keep you moving</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=2" />
-    <script src="/assets/model.js?v=1" defer></script>
-    <script src="/assets/auth.js?v=1" defer></script>
-    <script src="/assets/app.js?v=2" defer></script>
+    <link rel="stylesheet" href="/assets/styles.css?v=3" />
+    <script src="/assets/model.js?v=3" defer></script>
+    <script src="/assets/auth.js?v=3" defer></script>
+    <script src="/assets/app.js?v=3" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#catalog">Skip to parts</a>
@@ -44,14 +44,13 @@
         <div class="wrap hero-grid">
           <div>
             <p class="eyebrow">
-              <span class="tiny-dot"></span> ONE ORDER. FIVE SELLERS.
+              <span class="tiny-dot"></span> YOUR REPAIR. YOUR PRIORITIES.
             </p>
             <h1>
               The right parts.<br />One less<br /><span>thing to chase.</span>
             </h1>
             <p class="hero-copy">
-              Build your repair-parts list. We’ll find eligible sellers,
-              coordinate reservations, and keep you in the loop.
+              For body shops and DIY repairs: compare supplier prices and estimated arrivals, choose what works for each part, and track your confirmed order.
             </p>
             <div class="hero-actions">
               <a class="button button-primary" href="#catalog"
@@ -105,7 +104,7 @@
               <span class="mini-icon" aria-hidden="true">↗</span>
               <div>
                 <strong>More options, less legwork</strong
-                ><small>Five sellers. One coordinated order.</small>
+                ><small>Multiple suppliers. One coordinated order.</small>
               </div>
             </div>
             <div class="float-card progress-card">
@@ -116,7 +115,7 @@
               </div>
             </div>
             <span class="visual-foot"
-              >ILLUSTRATION · AVAILABILITY CHECKED AFTER SUBMISSION</span
+              >ILLUSTRATION · OFFERS CHECKED WHEN YOU COMPARE</span
             >
           </div>
         </div>
@@ -138,8 +137,8 @@
           <div>
             <span class="step-number">02</span>
             <div>
-              <h2>We coordinate</h2>
-              <p>Eligible sellers are matched automatically.</p>
+              <h2>Compare, then confirm</h2>
+              <p>Review price and timing before reserving stock.</p>
             </div>
           </div>
           <div>
@@ -164,7 +163,7 @@
           </div>
           <p class="section-aside">
             Explore parts for your next repair.<br />Seller stock and delivery
-            are checked after submission.
+            are checked when you compare.
           </p>
         </div>
         <div class="catalog-toolbar">
@@ -174,7 +173,7 @@
             ><input
               id="catalog-search"
               type="search"
-              placeholder="Search a part, like bearing, filter, or PART-0002"
+              placeholder="Search a part, like bumper, mounting clip, or PART-0002"
               autocomplete="off" /></label
           ><label class="category-select"
             ><span class="sr-only">Part category</span
@@ -187,6 +186,7 @@
           <p id="catalog-count" role="status">Loading parts…</p>
           <span>Sample catalog · no vehicle-fitment guarantee</span>
         </div>
+        <p id="catalog-incomplete" class="notice" role="status" hidden>Some sellers are unavailable. This catalog may be incomplete.</p>
         <div class="product-grid" id="product-grid" aria-busy="true"></div>
         <div class="load-more">
           <button
@@ -237,7 +237,7 @@
             </div>
             <p class="section-aside">
               Different parts can come from different sellers.<br />We
-              prioritize eligible delivery estimates.
+              compare current prices and estimated arrivals.
             </p>
           </div>
           <div class="checkout-grid">
@@ -255,24 +255,24 @@
                 <a class="text-link add-more" href="#catalog"
                   >＋ Add another part</a
                 >
+                <button
+                  class="button button-primary submit-order"
+                  id="submit-order"
+                  type="submit"
+                >
+                  Compare price &amp; delivery <span aria-hidden="true">↗</span>
+                </button>
+                <p class="form-note">
+                  Comparing creates no order and holds no stock. Choose a plan, then confirm separately. All dates are estimates.
+                </p>
+              </form>
                 <div
                   class="notice notice-error"
                   id="checkout-error"
                   role="alert"
                   hidden
                 ></div>
-                <button
-                  class="button button-primary submit-order"
-                  id="submit-order"
-                  type="submit"
-                >
-                  Submit order <span aria-hidden="true">↗</span>
-                </button>
-                <p class="form-note">
-                  Submission requests a reservation. Seller availability and
-                  delivery must still be confirmed.
-                </p>
-              </form>
+
             </div>
             <aside class="order-summary" aria-labelledby="summary-title">
               <span class="summary-label">ALL TOGETHER NOW</span>
@@ -288,21 +288,27 @@
                 </div>
                 <div>
                   <dt>Seller selection</dt>
-                  <dd>Automatic</dd>
+                  <dd>Your choice</dd>
                 </div>
               </dl>
               <div class="summary-rule"></div>
               <p>
-                <strong>Timing comes first.</strong> We compare seller quotes
-                against each part’s quantity and deadline, prioritizing the
-                earliest eligible delivery.
+                <strong>Balance cost and timing.</strong> Compare fastest, lowest price before a hard deadline, or lowest price with flexible arrival. Customize priorities for each part.
               </p>
               <p class="summary-small">
-                Browsing doesn’t reserve stock. Final seller assignments appear
-                in tracking after submission.
+                Parts subtotal is in USD. Shipping and taxes are not modeled. Sample supplier data does not verify vehicle fitment.
               </p>
             </aside>
           </div>
+          <section id="comparison" class="comparison" aria-labelledby="comparison-title" hidden>
+            <h3 id="comparison-title" tabindex="-1">Choose how to source your parts</h3>
+            <p id="plan-notice" class="notice" role="status"></p>
+            <p>Parts subtotal · USD · excludes shipping and taxes. Estimated arrivals; stock is held only after confirmation.</p>
+            <div id="plan-options" class="plan-options"></div>
+            <button id="customize-parts" class="button button-secondary" type="button">Customize each part</button>
+            <fieldset id="custom-policies" hidden><legend>Choose a policy for each part</legend><div id="policy-lines"></div><button id="compare-custom" class="button button-secondary" type="button">Update custom comparison</button></fieldset>
+            <button id="confirm-order" class="button button-primary" type="button" disabled>Confirm order</button>
+          </section>
         </div>
       </section>
 

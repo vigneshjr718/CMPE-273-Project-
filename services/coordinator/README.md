@@ -5,6 +5,11 @@ Kafka intake and outbox publication. It owns its service code and database state
 
 ## Current status
 
+Customer sourcing implementation and W-01–W-03 handoffs are documented in
+[SOURCING.md](SOURCING.md), with local evidence in [evidence/RESULTS.md](evidence/RESULTS.md).
+Per-part customization is P0. v2 rollout still requires the order gateway and tracker
+changes described there; the existing v1 baseline remains supported.
+
 Implemented: transactional order intake; concurrent seller quote collection;
 durable reservation attempts; bounded lookup and same-key replay reconciliation;
 transactional outbox publication; delivery polling; confirmed cancellation/fencing

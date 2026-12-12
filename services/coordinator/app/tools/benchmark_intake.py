@@ -96,7 +96,7 @@ async def audit(sessions, prefix, expected_events, topic):
         "workflow_identities": {w.order_id for w in rows["workflows"]} == set(expected_orders),
         "workflow_state_and_payload": all(
             w.order_id in expected_orders and w.status == "PENDING" and w.state_version == 1
-            and w.payload == expected_orders[w.order_id].payload.model_dump(mode="json")
+            and w.payload == expected_orders[w.order_id].payload.model_dump(mode="json", exclude_none=True)
             for w in rows["workflows"]),
         "inbox_identities": {(x.event_id, x.order_id) for x in rows["processed_events"]}
             == {(str(e.event_id), e.payload.order_id) for e in expected_events},
@@ -107,7 +107,7 @@ async def audit(sessions, prefix, expected_events, topic):
             and x.payload["event_id"] == x.event_id and x.payload["order_id"] == x.order_id
             and x.payload["state_version"] == 1 and x.payload["payload"]["status"] == "PENDING"
             and x.order_id in expected_orders
-            and x.payload["payload"]["lines"] == expected_orders[x.order_id].payload.model_dump(mode="json")["lines"]
+            and x.payload["payload"]["lines"] == expected_orders[x.order_id].payload.model_dump(mode="json", exclude_none=True)["lines"]
             for x in rows["outbox"]),
         "one_unstarted_job_per_order": Counter(x.order_id for x in rows["workflow_jobs"])
             == Counter({oid: 1 for oid in expected_orders}) and all(

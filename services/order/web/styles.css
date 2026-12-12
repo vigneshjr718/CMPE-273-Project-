@@ -1343,3 +1343,22 @@ h2 > span {
 .provider-button { display: flex; width: 100%; box-sizing: border-box; justify-content: center; margin: .8rem 0; }
 @media (max-width: 1100px) { #account-name { display: none; } .nav-actions { gap: .4rem; } }
 @media (max-width: 640px) { .nav-actions { justify-content: flex-end; } }
+
+/* Sourcing plans keep the same customer palette and work as a single column on phones. */
+.comparison { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--line, #d5d8ce); }
+.comparison h3 { font-size: 1.8rem; margin-bottom: 1rem; }
+.plan-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.plan-card { background: var(--paper, #faf8f2); color: #173c32; border: 2px solid #cbd2c6; border-radius: 16px; padding: 1.3rem; overflow-wrap: anywhere; }
+.plan-card.selected { border-color: #315e49; box-shadow: 0 0 0 2px #8fa895; }
+.plan-card h4 { font-size: 1.2rem; line-height: 1.4; margin: 0 0 1rem; }
+.plan-card ul { padding-left: 1.2rem; }
+.plan-card li { margin-bottom: 1rem; line-height: 1.6; }
+.plan-card .button { width: 100%; }
+#custom-policies { margin: 1.5rem 0; padding: 1.2rem; border: 1px solid #9ba99b; border-radius: 12px; }
+#policy-lines { display: grid; gap: 1rem; margin-bottom: 1rem; }
+#policy-lines label { display: grid; gap: .5rem; }
+#policy-lines select { width: 100%; padding: .8rem; border: 1px solid #748a79; background: #fffdf6; color: #173c32; border-radius: 6px; }
+#confirm-order { margin: 1rem 0 0 1rem; }
+@media (max-width: 1000px) { .plan-options { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { #confirm-order { margin-left: 0; width: 100%; } .line-controls { grid-template-columns: 1fr; } }
+@media (min-width: 1001px) { .plan-options:has(.plan-card:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

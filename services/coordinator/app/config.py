@@ -1,5 +1,7 @@
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+import re
+from urllib.parse import urlsplit
 
 
 class Settings(BaseSettings):
@@ -12,8 +14,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     dependency_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
     seller_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+    sourcing_request_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    sourcing_max_request_bytes: int = Field(default=65536, ge=1024, le=1048576)
     max_seller_concurrency: int = Field(default=5, ge=1, le=20)
-    seller_urls: dict[str, str] = Field(default_factory=lambda: {
+    seller_urls: dict[str, str] = Field(min_length=1, max_length=20, default_factory=lambda: {
         f"seller-{i}": f"http://localhost:{8100+i}" for i in range(1, 6)
     })
     kafka_bootstrap_servers: str = "localhost:9092"
@@ -43,6 +47,17 @@ class Settings(BaseSettings):
     scheduler_order_timeout_seconds: float = Field(default=30, gt=0, le=600)
     scheduler_retry_seconds: float = Field(default=2, gt=0, le=60)
     scheduler_max_failures: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("seller_urls")
+    @classmethod
+    def valid_sellers(cls, value):
+        for seller, address in value.items():
+            parsed = urlsplit(address)
+            if (not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", seller) or
+                parsed.scheme not in {"http", "https"} or not parsed.hostname or
+                parsed.username or parsed.password or parsed.query or parsed.fragment):
+                raise ValueError("configure valid seller IDs and HTTP service URLs")
+        return value
 
     @field_validator("log_level")
     @classmethod

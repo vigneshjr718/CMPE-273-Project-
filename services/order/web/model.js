@@ -3,6 +3,7 @@
   "use strict";
   const ORDER_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
   const statuses = {
+    PLAN_CHANGED: ["Your plan needs review", "Some approved terms could not be met. Existing reservations remain shown below. Review before making a new order.", "attention"],
     ACCEPTED: [
       "Order received",
       "We’ve saved your order. Seller matching will follow.",
@@ -50,6 +51,7 @@
     ],
   };
   const lineLabels = {
+    PLAN_CHANGED: "Review required",
     ACCEPTED: "Received",
     PENDING: "Queued",
     QUOTING: "Checking sellers",
@@ -64,6 +66,17 @@
     RECONCILIATION_REQUIRED: "Needs attention",
   };
   const reasons = {
+    PLAN_CHANGED: "Options changed—review the updated plan.",
+    PRICE_CHANGED: "The price exceeds your approval. Review fresh options.",
+    ETA_CHANGED: "The arrival estimate exceeds your approval. Review fresh options.",
+    APPROVED_SELLER_UNAVAILABLE: "Your approved seller is no longer available. Review fresh options.",
+    APPROVED_OFFER_REJECTED: "The seller could not fulfill your approved offer. Review fresh options.",
+    NO_OFFER_BEFORE_DEADLINE: "No available offer meets this hard deadline. Edit timing or explicitly choose flexible arrival.",
+    HARD_DEADLINE_REQUIRED: "Add a hard deadline to compare this policy.",
+    OUT_OF_STOCK: "No stock is available for this part.",
+    INSUFFICIENT_STOCK: "The available stock cannot cover your quantity.",
+    SELLER_UNAVAILABLE: "A seller could not be reached. Run a fresh comparison before confirming.",
+    PART_NOT_FOUND: "This part is not carried by the available sellers.",
     NO_ELIGIBLE_SELLER:
       "No seller could meet the requested quantity and deadline.",
     DEADLINE_EXPIRED: "The requested deadline has passed.",
@@ -127,31 +140,41 @@
     );
     return adjusted.toISOString().slice(0, 16);
   }
+  const policies = {
+    fastest_by_deadline: "Fastest before my deadline",
+    cheapest_by_deadline: "Lowest price before my deadline",
+    cheapest_flexible: "Lowest price, flexible arrival",
+  };
+  function money(cents) {
+    return Number.isSafeInteger(cents) && cents >= 0
+      ? new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(cents / 100)
+      : "Unavailable";
+  }
   function validateCart(cart, now = Date.now()) {
-    if (!cart.length) throw new Error("Add at least one part to your order.");
-    if (cart.length > 100)
-      throw new Error("An order can contain up to 100 different parts.");
-    return {
-      lines: cart.map((line) => {
-        const quantity = Number(line.quantity);
-        if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
-          throw new Error(
-            `Choose a whole-number quantity from 1 to 10,000 for ${line.part_id}.`,
-          );
-        }
-        const deadline = new Date(line.needed_by);
-        if (!Number.isFinite(deadline.getTime()) || deadline.getTime() <= now) {
-          throw new Error(
-            `Choose a future needed-by date for ${line.part_id}.`,
-          );
-        }
-        return {
-          part_id: line.part_id,
-          quantity,
-          needed_by: deadline.toISOString(),
-        };
-      }),
-    };
+    if (!cart.length || cart.length > 20) throw Error("Choose from 1 to 20 part lines.");
+    const ids = new Set();
+    return { lines: cart.map((line, index) => {
+      const id = line.client_line_id || `line-${index + 1}`;
+      if (!ORDER_ID.test(id) || !ORDER_ID.test(line.part_id) || ids.has(id)) throw Error("Invalid or duplicate part line.");
+      ids.add(id);
+      const quantity = Number(line.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) throw Error(`Choose a whole-number quantity from 1 to 10,000 for ${line.part_id}.`);
+      const preferred = new Date(line.preferred_by);
+      if (!Number.isFinite(preferred.getTime()) || preferred.getTime() <= now) throw Error(`Choose a future preferred arrival for ${line.part_id}.`);
+      let hard = null;
+      if (line.hard_deadline) {
+        hard = new Date(line.hard_deadline);
+        if (!Number.isFinite(hard.getTime()) || hard.getTime() <= now) throw Error(`Choose a future hard deadline for ${line.part_id}.`);
+      }
+      return { client_line_id: id, part_id: line.part_id, quantity, preferred_by: preferred.toISOString(), hard_deadline: hard?.toISOString() || null };
+    }) };
+  }
+  function confirmationBody(plan, optionId, now = Date.now()) {
+    if (!plan || plan.comparison_incomplete || Date.parse(plan.expires_at) <= now) throw Error("Run a complete fresh comparison before confirming.");
+    if (!Number.isFinite(Date.parse(plan.expires_at))) throw Error("The plan expiry could not be verified.");
+    const option = plan.options?.find(o => o.option_id === optionId);
+    if (!option?.complete) throw Error("Choose a complete plan before confirming.");
+    return { plan_id: plan.plan_id, option_id: optionId };
   }
   function newKey() {
     if (root.crypto?.randomUUID) return `web-${root.crypto.randomUUID()}`;
@@ -162,10 +185,10 @@
     return `web-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
   }
   class SubmissionBook {
-    constructor(storage, keyFactory = newKey) {
+    constructor(storage, keyFactory = newKey, storageKey = "partstream.pending.v2") {
       this.storage = storage;
       this.keyFactory = keyFactory;
-      this.storageKey = "partstream.pending.v2";
+      this.storageKey = storageKey;
       this.entries = new Map();
       try {
         const stored = JSON.parse(storage?.getItem(this.storageKey) || "[]");
@@ -370,6 +393,7 @@
   }
   const api = {
     ORDER_ID,
+    policies, money, confirmationBody, newKey,
     statusInfo,
     lineLabels,
     reasons,

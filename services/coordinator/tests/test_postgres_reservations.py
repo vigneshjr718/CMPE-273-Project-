@@ -470,3 +470,42 @@ async def test_postgres_owned_process_restart_recovers_reservation_and_cancellat
     assert all(case["final_status"]=="FULFILLED" and case["original_key_preserved"] for case in result["cases"])
     assert result["reservation_http_calls"]==3 and result["logical_reservations"]==3
     assert result["cancellation_http_calls"]==2 and result["terminal_fences"]==1
+
+
+@pytest.mark.parametrize('flexible', [False, True])
+async def test_postgres_approved_terms_and_exact_request_survive_restart(postgres, flexible):
+    from app.models import AttemptRequest
+    from app.saga.reconciliation import Reconciler
+    from app.schemas import OrderCreatedPayload
+    from test_approved_workflow import ApprovedSeller, approved_event
+
+    engine, sessions, ids = postgres
+    now = datetime.now(timezone.utc)
+    order_id = 'ord-pg-approved-' + str(uuid4())
+    ids.append(order_id)
+    source = approved_event(now, flexible=flexible)
+    source = source.model_copy(update={'payload': OrderCreatedPayload(
+        order_id=order_id, lines=source.payload.lines)})
+    await accept_order(source, sessions, workflow_topic='workflow.events')
+    seller = ApprovedSeller(now, sessions)
+    seller.lose_reply = True
+    def coordinator(clock):
+        return Coordinator(sessions, seller, ['s1', 's2', 's3'],
+            lock=lambda oid: postgres_order_lock(engine, oid),
+            workflow_topic='workflow.events', timeout_seconds=5, clock=clock)
+    before = await coordinator(lambda: now).run_order(order_id)
+    assert before['lines'][0]['status'] == 'UNKNOWN'
+    seller.lose_reply = False
+    seller.lookup_missing = True
+    after = await Reconciler(coordinator(lambda: now + timedelta(days=2))).run_order(order_id)
+    assert after['status'] == 'RESERVED'
+    assert after['lines'][0]['max_unit_price_cents'] == 8500
+    assert after['lines'][0]['unit_price_cents'] == 8000
+    assert after['lines'][0]['operation_key'] == before['lines'][0]['operation_key']
+    assert len(seller.calls) == 2 and seller.calls[0] == seller.calls[1]
+    assert seller.calls[0][1]['needed_by'] is None if flexible else seller.calls[0][1]['needed_by'] is not None
+    async with sessions() as session:
+        saved = await session.get(AttemptRequest, after['lines'][0]['attempt_id'])
+        assert saved.payload == seller.calls[0][1]
+        stored = await session.get(Workflow, order_id)
+        assert stored.payload['lines'][0]['approved_seller_id'] == 's2'

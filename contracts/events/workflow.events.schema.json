@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "B workflow events v1 \u2014 current producer contract for A/C/D review",
+  "title": "B workflow events v1 and v2 \u2014 legacy and approved sourcing orders",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -38,11 +38,16 @@
         "line.cancelling",
         "line.cancellation_deferred",
         "line.cancelled",
-        "line.replacement_started"
+        "line.replacement_started",
+        "line.plan_changed"
       ]
     },
     "schema_version": {
-      "const": 1
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ]
     },
     "producer": {
       "const": "coordinator"
@@ -76,7 +81,8 @@
             "FULFILLED",
             "PARTIALLY_FULFILLED",
             "UNFULFILLED",
-            "RECONCILIATION_REQUIRED"
+            "RECONCILIATION_REQUIRED",
+            "PLAN_CHANGED"
           ]
         },
         "line_id": {
@@ -107,7 +113,8 @@
             "REPLACING",
             "DELIVERED",
             "UNFULFILLED",
-            "RECONCILIATION_REQUIRED"
+            "RECONCILIATION_REQUIRED",
+            "PLAN_CHANGED"
           ]
         },
         "reason": {
@@ -239,7 +246,14 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/OrderLine"
+            "oneOf": [
+              {
+                "$ref": "#/$defs/OrderLine"
+              },
+              {
+                "$ref": "#/$defs/ApprovedOrderLine"
+              }
+            ]
           }
         }
       },
@@ -284,6 +298,129 @@
       ],
       "title": "OrderLine",
       "type": "object"
+    },
+    "ApprovedOrderLine": {
+      "additionalProperties": false,
+      "properties": {
+        "line_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Line Id",
+          "type": "string"
+        },
+        "part_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Part Id",
+          "type": "string"
+        },
+        "quantity": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "needed_by": {
+          "format": "date-time",
+          "title": "Needed By",
+          "type": "string"
+        },
+        "policy": {
+          "enum": [
+            "fastest_by_deadline",
+            "cheapest_by_deadline",
+            "cheapest_flexible"
+          ]
+        },
+        "timing_mode": {
+          "enum": [
+            "HARD",
+            "FLEXIBLE"
+          ]
+        },
+        "preferred_by": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hard_deadline": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "approved_seller_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Line Id",
+          "type": "string"
+        },
+        "max_unit_price_cents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000000
+        },
+        "currency": {
+          "const": "USD"
+        },
+        "latest_acceptable_delivery_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "line_id",
+        "part_id",
+        "quantity",
+        "needed_by",
+        "policy",
+        "timing_mode",
+        "preferred_by",
+        "approved_seller_id",
+        "max_unit_price_cents",
+        "currency",
+        "latest_acceptable_delivery_at"
+      ],
+      "title": "ApprovedOrderLine",
+      "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "policy": {
+                "const": "cheapest_flexible"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "timing_mode": {
+                "const": "FLEXIBLE"
+              },
+              "hard_deadline": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "hard_deadline"
+            ],
+            "properties": {
+              "timing_mode": {
+                "const": "HARD"
+              },
+              "hard_deadline": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "allOf": [
@@ -347,6 +484,103 @@
               "line_status",
               "attempt_id"
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "lines": {
+                "items": {
+                  "$ref": "#/$defs/OrderLine"
+                }
+              },
+              "status": {
+                "enum": [
+                  "PENDING",
+                  "PROCESSING",
+                  "RESERVED",
+                  "PARTIALLY_RESERVED",
+                  "FULFILLED",
+                  "PARTIALLY_FULFILLED",
+                  "UNFULFILLED",
+                  "RECONCILIATION_REQUIRED"
+                ]
+              },
+              "line_status": {
+                "enum": [
+                  "PENDING",
+                  "QUOTING",
+                  "RESERVING",
+                  "RESERVED",
+                  "UNKNOWN",
+                  "RECONCILING",
+                  "CANCELLATION_PENDING",
+                  "REPLACING",
+                  "DELIVERED",
+                  "UNFULFILLED",
+                  "RECONCILIATION_REQUIRED"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": 2
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "lines": {
+                "items": {
+                  "$ref": "#/$defs/ApprovedOrderLine"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "line.plan_changed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "schema_version": {
+            "const": 2
+          },
+          "payload": {
+            "properties": {
+              "status": {
+                "const": "PLAN_CHANGED"
+              },
+              "line_status": {
+                "const": "PLAN_CHANGED"
+              }
+            }
           }
         }
       }

@@ -1,0 +1,274 @@
+{
+  "items": [
+    {
+      "part_id": "PART-0001",
+      "name": "Fender liner clip set",
+      "category": "Fasteners & clips",
+      "description": "Fender liner clip set. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0002",
+      "name": "Front bumper impact bar",
+      "category": "Brackets & reinforcement",
+      "description": "Front bumper impact bar. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0003",
+      "name": "Front grille",
+      "category": "Bumpers & grilles",
+      "description": "Front grille. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0004",
+      "name": "Grille emblem adhesive pad",
+      "category": "Seals & trim",
+      "description": "Grille emblem adhesive pad. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0005",
+      "name": "Side marker lamp",
+      "category": "Lighting",
+      "description": "Side marker lamp. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0006",
+      "name": "Rocker moulding clip (10 pcs)",
+      "category": "Fasteners & clips",
+      "description": "Rocker moulding clip (10 pcs). Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0007",
+      "name": "Front fender, primed",
+      "category": "Body panels",
+      "description": "Front fender, primed. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0008",
+      "name": "Door weatherstrip seal",
+      "category": "Seals & trim",
+      "description": "Door weatherstrip seal. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0009",
+      "name": "Rear bumper cover",
+      "category": "Bumpers & grilles",
+      "description": "Rear bumper cover. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0010",
+      "name": "Side mirror assembly",
+      "category": "Mirrors & glass",
+      "description": "Side mirror assembly. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0011",
+      "name": "Lower grille insert",
+      "category": "Bumpers & grilles",
+      "description": "Lower grille insert. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0012",
+      "name": "Parking sensor",
+      "category": "Sensors & electrical",
+      "description": "Parking sensor. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0013",
+      "name": "Blind-spot radar sensor",
+      "category": "Sensors & electrical",
+      "description": "Blind-spot radar sensor. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0014",
+      "name": "Front fender liner",
+      "category": "Body panels",
+      "description": "Front fender liner. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0015",
+      "name": "Push-pin fastener kit",
+      "category": "Fasteners & clips",
+      "description": "Push-pin fastener kit. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0016",
+      "name": "Horn assembly",
+      "category": "Sensors & electrical",
+      "description": "Horn assembly. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0017",
+      "name": "Headlamp assembly",
+      "category": "Lighting",
+      "description": "Headlamp assembly. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0018",
+      "name": "Fog lamp bezel",
+      "category": "Seals & trim",
+      "description": "Fog lamp bezel. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0019",
+      "name": "Washer fluid reservoir",
+      "category": "Cooling",
+      "description": "Washer fluid reservoir. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0020",
+      "name": "Fog lamp assembly",
+      "category": "Lighting",
+      "description": "Fog lamp assembly. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0021",
+      "name": "Hood panel",
+      "category": "Body panels",
+      "description": "Hood panel. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0022",
+      "name": "Bumper side bracket",
+      "category": "Brackets & reinforcement",
+      "description": "Bumper side bracket. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0023",
+      "name": "Radiator support bracket",
+      "category": "Brackets & reinforcement",
+      "description": "Radiator support bracket. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0024",
+      "name": "Condenser fan shroud",
+      "category": "Cooling",
+      "description": "Condenser fan shroud. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0025",
+      "name": "Front bumper cover",
+      "category": "Bumpers & grilles",
+      "description": "Front bumper cover. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0026",
+      "name": "License plate bracket screws",
+      "category": "Fasteners & clips",
+      "description": "License plate bracket screws. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0027",
+      "name": "Radiator",
+      "category": "Cooling",
+      "description": "Radiator. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0028",
+      "name": "Engine splash shield",
+      "category": "Body panels",
+      "description": "Engine splash shield. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0029",
+      "name": "A/C condenser",
+      "category": "Cooling",
+      "description": "A/C condenser. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0030",
+      "name": "Hood latch",
+      "category": "Hardware",
+      "description": "Hood latch. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0031",
+      "name": "Hood hinge",
+      "category": "Hardware",
+      "description": "Hood hinge. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0032",
+      "name": "Rear bumper reinforcement",
+      "category": "Brackets & reinforcement",
+      "description": "Rear bumper reinforcement. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0033",
+      "name": "Bumper bolt and nut kit",
+      "category": "Fasteners & clips",
+      "description": "Bumper bolt and nut kit. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0034",
+      "name": "Rear bumper energy absorber",
+      "category": "Bumpers & grilles",
+      "description": "Rear bumper energy absorber. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0035",
+      "name": "Radiator hose",
+      "category": "Cooling",
+      "description": "Radiator hose. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0036",
+      "name": "Headlamp adjuster screw",
+      "category": "Lighting",
+      "description": "Headlamp adjuster screw. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0037",
+      "name": "Trunk lid strut pair",
+      "category": "Hardware",
+      "description": "Trunk lid strut pair. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0038",
+      "name": "Tail lamp",
+      "category": "Lighting",
+      "description": "Tail lamp. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0039",
+      "name": "Hood seal",
+      "category": "Seals & trim",
+      "description": "Hood seal. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0040",
+      "name": "Side mirror glass",
+      "category": "Mirrors & glass",
+      "description": "Side mirror glass. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0041",
+      "name": "Front bumper reinforcement bar",
+      "category": "Brackets & reinforcement",
+      "description": "Front bumper reinforcement bar. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0042",
+      "name": "Front bumper energy absorber",
+      "category": "Bumpers & grilles",
+      "description": "Front bumper energy absorber. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0043",
+      "name": "Bumper cover retainer clip kit (25 pcs)",
+      "category": "Fasteners & clips",
+      "description": "Bumper cover retainer clip kit (25 pcs). Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0044",
+      "name": "Front bumper mounting bracket, left",
+      "category": "Brackets & reinforcement",
+      "description": "Front bumper mounting bracket, left. Sample collision-repair part for demonstration; vehicle fitment not verified."
+    },
+    {
+      "part_id": "PART-0999",
+      "name": "Last-unit demo part",
+      "category": "Demo parts",
+      "description": "One unit at every seller, for last-unit race demonstrations."
+    }
+  ]
+}

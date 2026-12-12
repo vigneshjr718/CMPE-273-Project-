@@ -1,0 +1,175 @@
+{
+  "comparison_incomplete": false,
+  "options": [
+    {
+      "option_id": "fastest_by_deadline",
+      "policy": "fastest_by_deadline",
+      "complete": true,
+      "currency": "USD",
+      "parts_subtotal_cents": 36000,
+      "all_parts_eta": "2030-01-02T00:00:00Z",
+      "lines": [
+        {
+          "client_line_id": "urgent",
+          "part_id": "bumper",
+          "quantity": 1,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": "2030-01-05T00:00:00Z",
+          "policy": "fastest_by_deadline",
+          "seller_id": "seller-1",
+          "unit_price_cents": 12000,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-02T00:00:00Z",
+          "reason_code": null
+        },
+        {
+          "client_line_id": "clips",
+          "part_id": "clips",
+          "quantity": 2,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": "2030-01-05T00:00:00Z",
+          "policy": "fastest_by_deadline",
+          "seller_id": "seller-1",
+          "unit_price_cents": 12000,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-02T00:00:00Z",
+          "reason_code": null
+        }
+      ]
+    },
+    {
+      "option_id": "cheapest_by_deadline",
+      "policy": "cheapest_by_deadline",
+      "complete": true,
+      "currency": "USD",
+      "parts_subtotal_cents": 25500,
+      "all_parts_eta": "2030-01-04T00:00:00Z",
+      "lines": [
+        {
+          "client_line_id": "urgent",
+          "part_id": "bumper",
+          "quantity": 1,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": "2030-01-05T00:00:00Z",
+          "policy": "cheapest_by_deadline",
+          "seller_id": "seller-2",
+          "unit_price_cents": 8500,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-04T00:00:00Z",
+          "reason_code": null
+        },
+        {
+          "client_line_id": "clips",
+          "part_id": "clips",
+          "quantity": 2,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": "2030-01-05T00:00:00Z",
+          "policy": "cheapest_by_deadline",
+          "seller_id": "seller-2",
+          "unit_price_cents": 8500,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-04T00:00:00Z",
+          "reason_code": null
+        }
+      ]
+    },
+    {
+      "option_id": "cheapest_flexible",
+      "policy": "cheapest_flexible",
+      "complete": true,
+      "currency": "USD",
+      "parts_subtotal_cents": 18000,
+      "all_parts_eta": "2030-01-09T00:00:00Z",
+      "lines": [
+        {
+          "client_line_id": "urgent",
+          "part_id": "bumper",
+          "quantity": 1,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": null,
+          "policy": "cheapest_flexible",
+          "seller_id": "seller-3",
+          "unit_price_cents": 6000,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-09T00:00:00Z",
+          "reason_code": null
+        },
+        {
+          "client_line_id": "clips",
+          "part_id": "clips",
+          "quantity": 2,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": null,
+          "policy": "cheapest_flexible",
+          "seller_id": "seller-3",
+          "unit_price_cents": 6000,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-09T00:00:00Z",
+          "reason_code": null
+        }
+      ]
+    },
+    {
+      "option_id": "custom",
+      "policy": "custom",
+      "complete": true,
+      "currency": "USD",
+      "parts_subtotal_cents": 24000,
+      "all_parts_eta": "2030-01-09T00:00:00Z",
+      "lines": [
+        {
+          "client_line_id": "urgent",
+          "part_id": "bumper",
+          "quantity": 1,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": "2030-01-05T00:00:00Z",
+          "policy": "fastest_by_deadline",
+          "seller_id": "seller-1",
+          "unit_price_cents": 12000,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-02T00:00:00Z",
+          "reason_code": null
+        },
+        {
+          "client_line_id": "clips",
+          "part_id": "clips",
+          "quantity": 2,
+          "preferred_by": "2030-01-05T00:00:00Z",
+          "hard_deadline": null,
+          "policy": "cheapest_flexible",
+          "seller_id": "seller-3",
+          "unit_price_cents": 6000,
+          "currency": "USD",
+          "estimated_delivery_at": "2030-01-09T00:00:00Z",
+          "reason_code": null
+        }
+      ]
+    }
+  ],
+  "exclusions": {
+    "urgent": [
+      {
+        "seller_id": "seller-3",
+        "policy": "fastest_by_deadline",
+        "code": "NO_OFFER_BEFORE_DEADLINE"
+      },
+      {
+        "seller_id": "seller-3",
+        "policy": "cheapest_by_deadline",
+        "code": "NO_OFFER_BEFORE_DEADLINE"
+      }
+    ],
+    "clips": [
+      {
+        "seller_id": "seller-3",
+        "policy": "fastest_by_deadline",
+        "code": "NO_OFFER_BEFORE_DEADLINE"
+      },
+      {
+        "seller_id": "seller-3",
+        "policy": "cheapest_by_deadline",
+        "code": "NO_OFFER_BEFORE_DEADLINE"
+      }
+    ]
+  }
+}

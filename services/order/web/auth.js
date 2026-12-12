@@ -60,7 +60,8 @@
   auth.headers = () => auth.csrf ? { "X-CSRF-Token": auth.csrf } : {};
   auth.requireLogin = async (message) => {
     const data = await refresh();
-    if (!data.enabled || data.user) return true;
+    if (!data.enabled) throw Error("Sign-in is not enabled. Please try again when customer sign-in is available.");
+    if (data.user) return true;
     show(message);
     return false;
   };
