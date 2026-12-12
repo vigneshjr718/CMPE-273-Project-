@@ -25,7 +25,7 @@ failed. Replacement requires a confirmed cancellation and a durable fence, so th
 operation can never reserve or deliver later. If safe recovery is not possible, the system
 shows that outcome instead of promising success or retrying forever.
 
-**Live demo:** Public deployment: `http://<STATIC_IP>`
+**Live demo:** http://136.66.25.184 (Google sign-in; kept running through grading)
 
 ### What is on `main`
 
@@ -550,7 +550,7 @@ integrated runtime, including the customer UI.
 | Seller implementation and tests | [Seller guide](services/seller/README.md) | Seller API, configuration, persistence, and test instructions. |
 | Tracker implementation and tests | [Tracker guide](services/tracker/README.md) | Projection, Status API, and test instructions. |
 | Operational procedures | [Runbook](docs/runbook.md) | Runtime diagnosis and recovery procedures. |
-| Cloud acceptance run (D) | [docs/evidence/acceptance-20261207T025101Z](docs/evidence/acceptance-20261207T025101Z/summary.md) | 14/14 checks on the GCP VM through the proxy: normal, multi-seller, invalid input, last-unit race, duplicates, lost reply, slow seller, restart, recreation, backup/restore, tracker replay. |
+| Cloud acceptance run (D) | [docs/evidence/acceptance-20261207T025101Z](docs/evidence/acceptance-20261207T025101Z/summary.md) | 14/14 checks on the GCP VM (Dec 7, before the sourcing release) through the proxy: normal, multi-seller, invalid input, last-unit race, duplicates, lost reply, slow seller, restart, recreation, backup/restore, tracker replay. |
 | Storage encryption benchmark (D) | [Storage analysis §2.5](docs/storage-analysis.md#25-measured-encryption-overhead) | LUKS vs plain disk on the VM: no measurable cost for sequential (bulk) I/O, random reads or pgbench; random 4 KB writes 1.9% slower; synced 8 KB writes 18.6% slower (about +0.6 ms each, 2.47 → 3.03 ms). |
 
 Still to record: the deployed customer sourcing flow, real Google sign-in on the VM, and final
