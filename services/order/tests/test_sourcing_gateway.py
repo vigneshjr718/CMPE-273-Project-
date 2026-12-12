@@ -1,7 +1,9 @@
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
@@ -11,10 +13,12 @@ from app.db import create_tables, make_engine
 from app.main import create_app
 from app.models import OutboxEvent, SourcingPlan
 from app.schemas import (
+    SourcingCompareRequest,
     SourcingCompareResponse,
     SourcingOption,
     SourcingOptionLine,
 )
+from app.sourcing_gateway import compare as gateway_compare
 
 
 @pytest.fixture
@@ -567,3 +571,52 @@ def test_incomplete_hard_option_without_deadline_is_allowed():
 
     assert option.complete is False
     assert option.lines[0].hard_deadline is None
+
+
+async def test_default_compare_omits_empty_line_policies():
+    captured = {}
+
+    def handler(request: httpx.Request):
+        captured["body"] = json.loads(
+            request.content.decode("utf-8")
+        )
+
+        return httpx.Response(
+            200,
+            json=comparison_response().model_dump(
+                mode="json"
+            ),
+        )
+
+    request = SourcingCompareRequest(
+        lines=[
+            {
+                "client_line_id": "line-1",
+                "part_id": "PART-0002",
+                "quantity": 1,
+                "preferred_by": (
+                    datetime.now(timezone.utc)
+                    + timedelta(days=5)
+                ),
+                "hard_deadline": None,
+            }
+        ]
+    )
+
+    settings = Settings(
+        _env_file=None,
+        coordinator_base_url="http://coordinator:8000",
+    )
+
+    transport = httpx.MockTransport(handler)
+
+    async with httpx.AsyncClient(
+        transport=transport
+    ) as client:
+        await gateway_compare(
+            client,
+            settings,
+            request,
+        )
+
+    assert "line_policies" not in captured["body"]

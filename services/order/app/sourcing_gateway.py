@@ -22,7 +22,9 @@ class SourcingGatewayError(Exception):
         self.message = message
 
 
-def _error_from_response(response: httpx.Response) -> SourcingGatewayError:
+def _error_from_response(
+    response: httpx.Response,
+) -> SourcingGatewayError:
     try:
         body = response.json()
     except ValueError:
@@ -31,16 +33,16 @@ def _error_from_response(response: httpx.Response) -> SourcingGatewayError:
     if not isinstance(body, dict):
         body = {}
 
-    code = str(body.get("code") or "COORDINATOR_ERROR")
-    message = str(
-        body.get("message")
-        or f"Coordinator returned HTTP {response.status_code}"
-    )
-
     return SourcingGatewayError(
         status_code=response.status_code,
-        code=code,
-        message=message,
+        code=str(
+            body.get("code")
+            or "COORDINATOR_ERROR"
+        ),
+        message=str(
+            body.get("message")
+            or f"Coordinator returned HTTP {response.status_code}"
+        ),
     )
 
 
@@ -54,24 +56,36 @@ async def compare(
         + "/sourcing/compare"
     )
 
+    payload = request.model_dump(
+        mode="json",
+        exclude_none=True,
+    )
+
+    if not request.line_policies:
+        payload.pop("line_policies", None)
+
     try:
         response = await client.post(
             url,
-            json=request.model_dump(mode="json"),
+            json=payload,
             timeout=settings.coordinator_request_timeout_seconds,
         )
     except httpx.HTTPError as exc:
         raise SourcingGatewayError(
             status_code=503,
             code="COORDINATOR_UNAVAILABLE",
-            message="Sourcing comparison is temporarily unavailable",
+            message=(
+                "Sourcing comparison is temporarily unavailable"
+            ),
         ) from exc
 
     if response.status_code != 200:
         raise _error_from_response(response)
 
     try:
-        return SourcingCompareResponse.model_validate(response.json())
+        return SourcingCompareResponse.model_validate(
+            response.json()
+        )
     except Exception as exc:
         raise SourcingGatewayError(
             status_code=502,
@@ -100,17 +114,21 @@ async def validate(
         raise SourcingGatewayError(
             status_code=503,
             code="COORDINATOR_UNAVAILABLE",
-            message="Sourcing validation is temporarily unavailable",
+            message=(
+                "Sourcing validation is temporarily unavailable"
+            ),
         ) from exc
 
     if response.status_code != 200:
         raise _error_from_response(response)
 
     try:
-        return SourcingValidateResponse.model_validate(response.json())
+        return SourcingValidateResponse.model_validate(
+            response.json()
+        )
     except Exception as exc:
         raise SourcingGatewayError(
             status_code=502,
             code="INVALID_COORDINATOR_RESPONSE",
-            message="Coordinator returned an invalid validation response",
+            message="Coordinator returned an invalid validation",
         ) from exc
