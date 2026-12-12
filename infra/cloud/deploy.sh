@@ -4,6 +4,7 @@
 #   infra/cloud/deploy.sh                       # every app service that can be built (see below)
 #   infra/cloud/deploy.sh tracker coordinator   # exactly these (plus their dependencies)
 #   infra/cloud/deploy.sh --list                # only print what the default would deploy/skip
+#   infra/cloud/deploy.sh --no-pull tracker     # deploy the checkout as it is (no fetch/pull)
 #
 # Default (no service names): deploys every long-running service in the "apps" profile: image
 # services (the proxy) and those whose build context has its Dockerfile; it skips the rest. Placeholders, whose code doesn't exist yet, can't be
@@ -12,6 +13,12 @@
 #
 #   DEPLOY_BRANCH=<branch>   branch to deploy (default: the branch currently checked out)
 #   SKIP_DATA_DISK_CHECK=1   skip the encrypted-disk checks (never on the real VM)
+#   SKIP_BACKUP=1            skip the backup taken before services (and their migrations) start
+#   ALLOW_LOCAL_ONLY_ENV=1   accept the local_only placeholder passwords (local rehearsals only)
+#   RELAY_CHECK_SECONDS=N    how long to watch coordinator-relay after startup (default 20, 0 = off)
+#
+# --no-pull deploys exactly what is checked out (e.g. a local-only rehearsal branch). It still
+# refuses uncommitted changes, so the deployed commit is always known.
 #
 # Uses ONLY infra/docker-compose.yml. The dev override (which publishes Postgres/Kafka/API
 # ports) is never loaded, so only the proxy port is exposed.
@@ -84,6 +91,9 @@ select_default_services() {
   done <<< "$plan"
 }
 
+NO_PULL=0
+if [[ "${1:-}" == "--no-pull" ]]; then NO_PULL=1; shift; fi
+
 if [[ "${1:-}" == "--list" ]]; then
   select_default_services
   echo "deploy: would deploy: ${SELECTED[*]:-(nothing)}"
@@ -96,7 +106,9 @@ BRANCH="${DEPLOY_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
 # --- preflight -------------------------------------------------------------------------
 [[ -f infra/.env ]] || die "infra/.env is missing (see infra/cloud/provision.md section 6)"
 if grep -q 'local_only' infra/.env; then
-  die "infra/.env still contains local_only placeholder passwords"
+  [[ "${ALLOW_LOCAL_ONLY_ENV:-0}" == "1" ]] \
+    || die "infra/.env still contains local_only placeholder passwords"
+  echo "deploy: WARNING: local_only placeholder passwords accepted (ALLOW_LOCAL_ONLY_ENV=1)" >&2
 fi
 # Every :'<name>_db_password' used by infra/db-init/*.sql needs <NAME>_DB_PASSWORD in infra/.env,
 # otherwise db-init fails and no application starts.
@@ -135,10 +147,14 @@ fi
   || die "uncommitted changes in $ROOT; commit or discard them before deploying"
 
 # --- update code -----------------------------------------------------------------------
-git fetch --prune origin
-git checkout "$BRANCH"
-git pull --ff-only origin "$BRANCH"
-echo "deploy: code at $(git rev-parse --short HEAD) on $BRANCH"
+if [[ "$NO_PULL" == 1 ]]; then
+  echo "deploy: --no-pull: using the checkout as it is"
+else
+  git fetch --prune origin
+  git checkout "$BRANCH"
+  git pull --ff-only origin "$BRANCH"
+fi
+echo "deploy: code at $(git rev-parse --short HEAD) on $(git rev-parse --abbrev-ref HEAD)"
 
 # --- choose services (after the pull, so newly added service code counts) ---------------
 if [[ $# -eq 0 ]]; then
@@ -148,7 +164,20 @@ if [[ $# -eq 0 ]]; then
 fi
 echo "deploy: services: $*"
 
+# --- backup before migrations ---------------------------------------------------------
+# Services apply their schema migrations when they start (sellers, tracker) or through their
+# one-shot migrate job (order, coordinator). Back up first while Postgres is up, so a bad
+# migration can be undone with scripts/restore.sh. First deploy (no Postgres yet): nothing to save.
+if [[ "${SKIP_BACKUP:-0}" == "1" ]]; then
+  echo "deploy: WARNING: no backup before deploy (SKIP_BACKUP=1)" >&2
+elif [[ -n "$("${COMPOSE[@]}" ps -q --status running postgres 2>/dev/null)" ]]; then
+  scripts/backup.sh || die "pre-deploy backup failed (fix it, or set SKIP_BACKUP=1 knowingly)"
+else
+  echo "deploy: Postgres is not running; no pre-deploy backup (first deploy?)"
+fi
+
 # --- build and start -------------------------------------------------------------------
+STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # Apps wait for healthy Postgres, a successful db-init (roles/databases from infra/db-init/)
 # and a successful kafka-init (topics). --wait fails if a service does not become healthy.
 if ! "${COMPOSE[@]}" up -d --build --wait --remove-orphans "$@"; then
@@ -161,6 +190,23 @@ fi
 # the routes always match the checked-out Caddyfile (a few seconds without the public port).
 if [[ " $* " == *" proxy "* ]]; then
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait proxy || die "proxy did not come back healthy"
+fi
+# A stuck relay is easy to miss: it has no healthcheck, logs outbox_relay_stopped, exits and is
+# restarted (with growing back-off) forever, so the stack looks up while the tracker gets no new
+# events. Watch it briefly so that fails the deploy instead of the demo.
+relay_wait="${RELAY_CHECK_SECONDS:-20}"
+relay_id="$("${COMPOSE[@]}" ps -a -q coordinator-relay 2>/dev/null || true)"
+if [[ "$relay_wait" != 0 && -n "$relay_id" ]]; then
+  echo "deploy: watching coordinator-relay for ${relay_wait}s"
+  sleep "$relay_wait"
+  relay_state="$(docker inspect --format '{{.State.Status}} restarts={{.RestartCount}}' "$relay_id")"
+  relay_log="$("${COMPOSE[@]}" logs --no-log-prefix --since "$STARTED_AT" coordinator-relay 2>&1 || true)"
+  if [[ "$relay_state" != running* || "$relay_log" == *outbox_relay_stopped* ]]; then
+    "${COMPOSE[@]}" logs --no-log-prefix --tail=5 coordinator-relay >&2 || true
+    die "coordinator-relay is not publishing ($relay_state), so the tracker will not update." \
+        "Owner: coordinator (B). Roll back or get it fixed before the demo."
+  fi
+  echo "deploy: coordinator-relay OK ($relay_state)"
 fi
 "${COMPOSE[@]}" ps
 echo "deploy: done"
