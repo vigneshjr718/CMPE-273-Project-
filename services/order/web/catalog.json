@@ -4,203 +4,203 @@
   "parts": [
     {
       "part_id": "PART-0001",
-      "name": "Hex Bolt",
-      "category": "Hardware"
+      "name": "Fender liner clip set",
+      "category": "Other"
     },
     {
       "part_id": "PART-0002",
-      "name": "Hex Fuse",
-      "category": "Electrical"
+      "name": "Front bumper impact bar",
+      "category": "Other"
     },
     {
       "part_id": "PART-0003",
-      "name": "Hex Fuse",
-      "category": "Electrical"
+      "name": "Front grille",
+      "category": "Other"
     },
     {
       "part_id": "PART-0004",
-      "name": "24V Filter",
-      "category": "Filters & seals"
+      "name": "Grille emblem adhesive pad",
+      "category": "Other"
     },
     {
       "part_id": "PART-0005",
-      "name": "M6 Bearing",
-      "category": "Mechanical"
+      "name": "Side marker lamp",
+      "category": "Other"
     },
     {
       "part_id": "PART-0006",
-      "name": "Heavy-duty Hose",
-      "category": "Filters & seals"
+      "name": "Rocker moulding clip (10 pcs)",
+      "category": "Other"
     },
     {
       "part_id": "PART-0007",
-      "name": "Sealed Coupling",
-      "category": "Hardware"
+      "name": "Front fender, primed",
+      "category": "Other"
     },
     {
       "part_id": "PART-0008",
-      "name": "Brass Gasket",
-      "category": "Filters & seals"
+      "name": "Door weatherstrip seal",
+      "category": "Other"
     },
     {
       "part_id": "PART-0009",
-      "name": "Sealed Relay",
-      "category": "Electrical"
+      "name": "Rear bumper cover",
+      "category": "Other"
     },
     {
       "part_id": "PART-0010",
-      "name": "Hex Fuse",
-      "category": "Electrical"
+      "name": "Side mirror assembly",
+      "category": "Other"
     },
     {
       "part_id": "PART-0011",
-      "name": "High-temp Filter",
-      "category": "Filters & seals"
+      "name": "Lower grille insert",
+      "category": "Other"
     },
     {
       "part_id": "PART-0012",
-      "name": "24V Relay",
-      "category": "Electrical"
+      "name": "Parking sensor",
+      "category": "Other"
     },
     {
       "part_id": "PART-0013",
-      "name": "High-temp Sensor",
-      "category": "Electrical"
+      "name": "Blind-spot radar sensor",
+      "category": "Other"
     },
     {
       "part_id": "PART-0014",
-      "name": "High-temp Bolt",
-      "category": "Hardware"
+      "name": "Front fender liner",
+      "category": "Other"
     },
     {
       "part_id": "PART-0015",
-      "name": "M6 Sensor",
-      "category": "Electrical"
+      "name": "Push-pin fastener kit",
+      "category": "Other"
     },
     {
       "part_id": "PART-0016",
-      "name": "Brass Fuse",
-      "category": "Electrical"
+      "name": "Horn assembly",
+      "category": "Other"
     },
     {
       "part_id": "PART-0017",
-      "name": "Heavy-duty Seal",
-      "category": "Filters & seals"
+      "name": "Headlamp assembly",
+      "category": "Other"
     },
     {
       "part_id": "PART-0018",
-      "name": "24V Gear",
-      "category": "Mechanical"
+      "name": "Fog lamp bezel",
+      "category": "Other"
     },
     {
       "part_id": "PART-0019",
-      "name": "High-temp Pump",
-      "category": "Mechanical"
+      "name": "Washer fluid reservoir",
+      "category": "Other"
     },
     {
       "part_id": "PART-0020",
-      "name": "M8 Pump",
-      "category": "Mechanical"
+      "name": "Fog lamp assembly",
+      "category": "Other"
     },
     {
       "part_id": "PART-0021",
-      "name": "Micro Pump",
-      "category": "Mechanical"
+      "name": "Hood panel",
+      "category": "Other"
     },
     {
       "part_id": "PART-0022",
-      "name": "M8 Gear",
-      "category": "Mechanical"
+      "name": "Bumper side bracket",
+      "category": "Other"
     },
     {
       "part_id": "PART-0023",
-      "name": "24V Gear",
-      "category": "Mechanical"
+      "name": "Radiator support bracket",
+      "category": "Other"
     },
     {
       "part_id": "PART-0024",
-      "name": "Heavy-duty Valve",
-      "category": "Mechanical"
+      "name": "Condenser fan shroud",
+      "category": "Other"
     },
     {
       "part_id": "PART-0025",
-      "name": "M6 Clamp",
-      "category": "Hardware"
+      "name": "Front bumper cover",
+      "category": "Other"
     },
     {
       "part_id": "PART-0026",
-      "name": "Micro Valve",
-      "category": "Mechanical"
+      "name": "License plate bracket screws",
+      "category": "Other"
     },
     {
       "part_id": "PART-0027",
-      "name": "Heavy-duty Pump",
-      "category": "Mechanical"
+      "name": "Radiator",
+      "category": "Other"
     },
     {
       "part_id": "PART-0028",
-      "name": "High-temp Clamp",
-      "category": "Hardware"
+      "name": "Engine splash shield",
+      "category": "Other"
     },
     {
       "part_id": "PART-0029",
-      "name": "Hex Fuse",
-      "category": "Electrical"
+      "name": "A/C condenser",
+      "category": "Other"
     },
     {
       "part_id": "PART-0030",
-      "name": "High-temp Bearing",
-      "category": "Mechanical"
+      "name": "Hood latch",
+      "category": "Other"
     },
     {
       "part_id": "PART-0031",
-      "name": "Micro Seal",
-      "category": "Filters & seals"
+      "name": "Hood hinge",
+      "category": "Other"
     },
     {
       "part_id": "PART-0032",
-      "name": "Sealed Spring",
-      "category": "Mechanical"
+      "name": "Rear bumper reinforcement",
+      "category": "Other"
     },
     {
       "part_id": "PART-0033",
-      "name": "M8 Bolt",
-      "category": "Hardware"
+      "name": "Bumper bolt and nut kit",
+      "category": "Other"
     },
     {
       "part_id": "PART-0034",
-      "name": "Hex Relay",
-      "category": "Electrical"
+      "name": "Rear bumper energy absorber",
+      "category": "Other"
     },
     {
       "part_id": "PART-0035",
-      "name": "Micro Gasket",
-      "category": "Filters & seals"
+      "name": "Radiator hose",
+      "category": "Other"
     },
     {
       "part_id": "PART-0036",
-      "name": "M6 Fuse",
-      "category": "Electrical"
+      "name": "Headlamp adjuster screw",
+      "category": "Other"
     },
     {
       "part_id": "PART-0037",
-      "name": "M6 Spring",
-      "category": "Mechanical"
+      "name": "Trunk lid strut pair",
+      "category": "Other"
     },
     {
       "part_id": "PART-0038",
-      "name": "Brass Clamp",
-      "category": "Hardware"
+      "name": "Tail lamp",
+      "category": "Other"
     },
     {
       "part_id": "PART-0039",
-      "name": "Steel Seal",
-      "category": "Filters & seals"
+      "name": "Hood seal",
+      "category": "Other"
     },
     {
       "part_id": "PART-0040",
-      "name": "Steel Fuse",
-      "category": "Electrical"
+      "name": "Side mirror glass",
+      "category": "Other"
     },
     {
       "part_id": "PART-0999",

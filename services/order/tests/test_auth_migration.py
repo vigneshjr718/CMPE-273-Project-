@@ -18,6 +18,6 @@ def test_additive_migration_preserves_existing_orders(tmp_path):
     migrate("head");migrate("head")
     with sqlite3.connect(db) as c:
         assert c.execute("SELECT order_id,owner_id FROM orders").fetchall()==[("ord-old",None)]
-        assert c.execute("SELECT version_num FROM alembic_version").fetchone()[0]=="0002_customer_auth"
+        assert c.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0003_sourcing_plans"
         for name in ["customer_sessions","login_flows"]:
             assert c.execute(f"SELECT count(*) FROM {name}").fetchone()[0]==0
