@@ -12,7 +12,8 @@
 
 PartStream helps body shops and people repairing their own vehicles source several
 collision-repair parts at once. It asks five supplier services for stock, price and
-delivery estimates, reserves the stock, and tracks every line in one order view. An urgent part
+delivery estimates and shows comparable plans. Once the customer confirms one, it reserves the
+stock and tracks every line in one order view. An urgent part
 can come from a fast supplier while a part needed later comes from a cheaper one. The supplier
 data is **simulated**: it is stored in and served by live services, but the parts, prices and
 delivery times are sample data. There is no AI model, no verified vehicle fitment, and no real
@@ -24,18 +25,20 @@ failed. Replacement requires a confirmed cancellation and a durable fence, so th
 operation can never reserve or deliver later. If safe recovery is not possible, the system
 shows that outcome instead of promising success or retrying forever.
 
-### What is on `main` today, and what is pending
+**Live demo:** Public deployment: `http://<STATIC_IP>`
+
+### What is on `main`
 
 | Feature | Status |
 |---|---|
-| Public catalog page, multi-part order form, order tracking page | On `main`. The page's catalog is a static file (`services/order/web/catalog.json`) that is out of date with the sellers' part names |
-| Placing an order on `main` | Needs a one-line seller setting until PR #33 merges (see step 3) |
-| Supplier stock, **price** and delivery estimate per quote; price-checked reservations | On `main` (sellers, PR #31) |
-| Coordinator picks a seller per line by **earliest delivery** before the needed-by date | On `main` |
-| Optional Google sign-in and per-customer order ownership | On `main`, off by default |
-| **Sourcing flow:** live catalog API, **Compare price & delivery** (three plans, plus a custom one), confirm a plan, order history | **Available after PRs #32/#33 merge** (order service: Vignesh; UI and coordinator: Wendy) |
-| Tracker shows approved terms, actual price and "action required" for changed plans | Available after PR #34 merges (Alicia) |
-| `deploy.sh` backs up before migrations and checks the coordinator relay | Available after PR #35 merges (Alicia) |
+| Public catalog from the sellers' databases (`GET /api/catalog`, no sign-in) | On `main` |
+| **Compare price & delivery** for a signed-in customer's list: three plans (fastest by deadline, cheapest by deadline, cheapest flexible), plus a **custom** plan when each part gets its own policy | On `main`. Comparing holds no stock and creates no order |
+| **Confirm** a plan: one owned order, reserved at the approved supplier with a price and delivery check | On `main` |
+| `order.created` v2 events carrying the approved terms; v1 events still accepted | On `main` |
+| Tracker shows approved terms, the actual reservation (seller, price, estimated delivery) and "action required" when a plan changed | On `main` |
+| `deploy.sh` backs up before migrations and checks that the coordinator relay is publishing | On `main` |
+| Google sign-in (Supabase) and per-customer order ownership | On `main`, off by default. The sourcing flow needs it on |
+| Order history list (`GET /api/orders`) | **Deferred (P1).** One order can be viewed by its ID |
 
 ## Architecture
 
@@ -45,12 +48,27 @@ PostgreSQL database and role.
 
 | Service (compose name) | Internal port | Owner | What it does |
 |---|---|---|---|
-| `proxy` (Caddy) | 80 → host `PUBLIC_HTTP_PORT` | Alicia (D) | The only published port. Sends everything to `order`. Routes: [infra/proxy/Caddyfile](infra/proxy/Caddyfile) |
-| `order` | 8001 | Vignesh (A); web UI and sign-in: Wendy | Web page, `POST /api/orders`, sign-in, and the ownership check in front of the tracker |
-| `coordinator`, `coordinator-intake`, `coordinator-worker`, `coordinator-relay` | 8002 (API only) | Wendy (B) | Reads `order.created`, gets quotes, reserves, recovers, polls delivery, and publishes `workflow.events` |
+| `proxy` (Caddy) | 80 → host `PUBLIC_HTTP_PORT` | Alicia (D) | The only published port. Sends everything to `order` (routes below) |
+| `order` | 8001 | Vignesh (A); web UI and sign-in: Wendy | Web page, catalog, the sourcing gateway (compare and confirm), `POST /api/orders`, sign-in, and the ownership check in front of the tracker |
+| `coordinator`, `coordinator-intake`, `coordinator-worker`, `coordinator-relay` | 8002 (API only) | Wendy (B) | Builds the comparison plans (`/sourcing/compare`, `/sourcing/validate`, internal only), reads `order.created`, reserves, recovers, polls delivery, and publishes `workflow.events` |
 | `seller-1` … `seller-5` | 8101 … 8105 | Soumya (C) | Five simulated suppliers: one codebase, five configs, five databases |
 | `tracker` | 8004 | Alicia (D) | Reads both topics and serves the customer status view |
 | `postgres` (16), `kafka` (4.1, KRaft) | 5432, 9092 | Alicia (D) | Data stores. Databases: `order_db`, `coordinator_db`, `tracker_db`, `seller1_db` … `seller5_db` |
+
+Public routes ([infra/proxy/Caddyfile](infra/proxy/Caddyfile)). Every one goes to `order:8001`; the
+proxy strips `/api` where noted:
+
+| Path | Goes to | Sign-in |
+|---|---|---|
+| `GET /api/catalog` | order `/catalog` (aggregated from the five sellers) | not needed |
+| `POST /api/sourcing/compare` | order `/sourcing/compare`, which calls the coordinator internally | required |
+| `POST /api/orders`, `GET /api/orders/{id}` | order `/orders…` (confirm a plan, or a direct order) | see step 7 |
+| `GET /api/status/orders/{id}` | order's ownership check, then the tracker | owner only, when sign-in is on |
+| `/auth/*`, `/`, `/assets/*` | order (sign-in, web page) | |
+
+The coordinator's `/sourcing/*`, the seller admin and fault routes, and the tracker have no public
+route. The order service reaches the coordinator at `ORDER_COORDINATOR_BASE_URL=http://coordinator:8002`,
+which compose sets; you don't put it in `infra/.env`.
 
 One-shot jobs run before the apps start and then exit:
 - `db-init` creates roles and databases from [infra/db-init/](infra/db-init/) on **every** start; it is idempotent.
@@ -197,18 +215,9 @@ grep -c local_only infra/.env   # prints 0: no placeholder passwords left
   URL=http://localhost:8080      # or URL=http://localhost if you keep port 80
   ```
 
-**Required on `main` until PR #33 merges:** the sellers (PR #31) add price fields to every quote,
-and the coordinator on `main` rejects quotes with fields it doesn't know. Without the next line,
-every order ends in `RECONCILIATION_REQUIRED` with reason `QUOTES_UNAVAILABLE`. The setting turns
-the new fields off. It changes tracked files locally, so don't commit it; undo it with
-`git checkout -- services/seller/config` once #33 is on `main`.
-
-```bash
-for n in 1 2 3 4 5; do echo "QUOTE_PRICE_FIELDS=false" >> services/seller/config/seller-$n.env; done
-```
-
 **Customer sign-in is off by default** (`ORDER_AUTH_ENABLED=false`). For a quick local try,
-leave it off: you can then place and track orders without logging in. To turn on Google
+leave it off: you can browse the catalog and place and track a direct order through the API
+(step 7). **Compare price & delivery and Confirm need sign-in on.** To turn on Google
 sign-in, see [Customer sign-in](#customer-sign-in-google-via-supabase) below.
 
 ### 4. Build and start
@@ -231,14 +240,16 @@ $C up -d --wait
   `kafka-init`, and their migrations. The command returns once every service with a healthcheck
   is healthy.
 
-**How long:** measured on a Windows laptop (Docker Desktop, 8 CPUs, 8 GB for Docker) that was
-also running another stack. From `git clone` to all services healthy took **about 8 minutes**:
-- `build`: 41 s, with base images and Python packages already cached. Allow a few more minutes on
-  a machine that has never pulled them.
-- the bootstrap `run`: about 4 minutes, mostly Postgres and Kafka starting for the first time;
-- `up --wait`: about 3 minutes.
+**How long:** measured on a Windows laptop (Docker Desktop, 8 CPUs, 8 GB for Docker) with base
+images and Python packages already cached. From `git clone` of `7c459bb` to all services healthy
+took **about 3 minutes**:
+- `build`: 13 s;
+- the bootstrap `run`: 67 s, mostly Postgres and Kafka starting for the first time;
+- `up --wait`: 65 s.
 
-A later `$C up -d --wait` on existing volumes took under 2 minutes.
+An earlier run on a busier machine took about 8 minutes. Allow a few more minutes on a machine
+that has never pulled the images. A later `$C up -d --wait` on existing volumes took under
+2 minutes.
 
 **Shell variable:** `C` only exists in this terminal. In a new terminal, set it again (and `URL`).
 
@@ -298,15 +309,37 @@ Resetting stock is for throwaway test databases only. See "Resetting a TEST data
 
 ### 7. Place your first order
 
-**In the browser:** open `$URL` (for example <http://localhost:8080/>).
-1. Search or browse the catalog, then add one or more parts to the order. On `main`, the page's
-   catalog is an older static list: its part names differ from the sellers' current names, and it
-   doesn't include the repair-story parts `PART-0041`…`PART-0044`. The part IDs still work.
-2. For each line, set a quantity and a needed-by date a few days ahead.
-3. Submit. The page shows a tracking ID and then each line's status. Within a few seconds the
-   lines go from *accepted/processing* to **RESERVED** with a seller and an estimated delivery.
+| What | Sign-in off (default) | Sign-in on |
+|---|---|---|
+| Browse and search the catalog (page or `GET /api/catalog`) | yes | yes, without logging in |
+| Build a list, **Compare price & delivery**, **Confirm order** (page or API) | no: the page says sign-in is not enabled; the API returns `401 AUTH_REQUIRED` | yes, after Google sign-in |
+| Direct order with line items (`POST /api/orders`, below) | yes: an anonymous order, sent as a v1 event; the coordinator picks the earliest delivery | yes, with the session cookie, CSRF token and exact Origin; the order belongs to you |
+| Track an order (`GET /api/status/orders/{id}`) | yes, for anonymous orders | only your own orders |
 
-**With the API instead** (sign-in off):
+**The customer flow in the browser** (needs sign-in on, see
+[Customer sign-in](#customer-sign-in-google-via-supabase)). Open `$URL`, for example <http://localhost:8080/>.
+1. **Browse** the catalog without signing in. Try the front-end repair parts
+   `PART-0041`…`PART-0044`.
+2. **Sign in** with Google: the page asks when you add the first part.
+3. **Build your list:** a quantity and a preferred arrival date for each part. A **hard deadline**
+   is optional.
+4. Click **Compare price & delivery**. You get three plans with seller, unit price, line subtotal and
+   estimated arrival per part, plus a parts subtotal:
+   - fastest by deadline;
+   - cheapest by deadline;
+   - cheapest flexible.
+   A part **without a hard deadline** makes the two "by deadline" plans **incomplete**: they are
+   shown, but they can't be confirmed. Comparing holds no stock and creates no order.
+5. Pick a plan, or **Customize each part** to choose a policy per part, which adds a fourth,
+   custom plan.
+6. Click **Confirm order**. This creates one order and reserves stock at the approved suppliers.
+   - If a price or delivery date changed since you compared, confirmation is refused with
+     `409 PLAN_CHANGED` ("Options changed"): compare again.
+   - A plan expires 5 minutes after comparing.
+7. **Track** it. Each line shows the approved terms, then the actual seller, price and estimated
+   delivery once it is reserved. A line marked **action required** needs a fresh comparison.
+
+**With the API, sign-in off:** a direct order, the quickest local check:
 
 ```bash
 curl -s -X POST $URL/api/orders \
@@ -332,6 +365,10 @@ How to read the status ([contract](contracts/openapi/status-api.yaml),
   `lines[].attempts` show what happened per line, including retries and replacements.
 - `flags.pending` means work is still in progress: keep polling. `flags.terminal` means the order
   is finished: stop polling.
+- For a confirmed plan, each line also has `approved_terms` (policy, approved seller, maximum
+  unit price, dates) and, once reserved, `actual_reservation` (seller, unit price, estimated
+  delivery). `PLAN_CHANGED` with `flags.action_required` means the supplier's terms changed before
+  reserving: no stock was taken; compare again.
 
 ### 8. Stop, restart, wipe
 
@@ -349,7 +386,9 @@ $C up -d --wait  # start again later (no bootstrap needed: the volume already ha
 
 Owned by Wendy; details in [docs/CUSTOMER_AUTH_HANDOFF.md](docs/CUSTOMER_AUTH_HANDOFF.md).
 Browsing stays public. With sign-in on, placing and tracking orders requires a signed-in
-customer, and each order belongs to that customer.
+customer, and each order belongs to that customer. **Compare price & delivery and Confirm order
+only work with sign-in on**, so trying the full customer flow locally needs a Supabase project
+with Google enabled.
 
 Set these in `infra/.env`. Use names only here: never commit real values.
 
@@ -397,7 +436,8 @@ is public. Never put the real IP, keys or passwords in the repository; docs use 
 
 Rules for a deploy that changes schemas:
 1. **Back up before migrations:** `scripts/backup.sh`. Services migrate their databases when they
-   start. After PR #35, `deploy.sh` does this automatically.
+   start. `deploy.sh` also runs it automatically before it starts any service, and after startup it
+   fails if `coordinator-relay` is not publishing (it prints `coordinator-relay OK` when it is).
 2. **Rollout order** (team design agreement §7): sellers and coordinator together
    (the old coordinator rejects the new quote fields), then the tracker, then the order service
    and UI (which start sending new events), then the proxy. Check health between steps.
@@ -433,15 +473,16 @@ cd services/seller && python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt && python -m pytest -q; deactivate; cd ../..
 ```
 
-Results from a fresh clone of `main` at `679af99` (Windows, Python 3.12):
+Results from a fresh clone of `main` at `7c459bb` (Python 3.12, Node 24):
 
 | Suite | Result |
 |---|---|
-| tracker | 47 passed, 3 skipped |
-| seller (unit) | 33 passed, 48 skipped (DB tests need `TEST_DATABASE_URL`) |
-| order | 48 passed, **1 failed**: `test_web_catalog.py::test_catalog_is_generated_from_c_seed…`. The page's `catalog.json` was not regenerated after the seller names changed in PR #31 |
-| coordinator | 250 passed, 28 skipped, **2 failed**: `test_kafka_orders.py::test_ack_is_explicit_next_offset_after_real_database_commit` and `test_workflow_scheduler.py::test_due_scan_bounds_parallel_orders_and_stops_before_queued_jobs`. Both are timing-sensitive and failed in most reruns, on Windows and in a Linux container, while the machine was busy |
-| UI logic (node) | 0 failed |
+| tracker | 73 passed, 4 skipped (Windows) |
+| order | 57 passed (Windows) |
+| seller (unit) | 33 passed, 48 skipped: the DB tests need `TEST_DATABASE_URL` (Windows) |
+| UI logic (node, `test_customer_ui.cjs`) | 14 passed, 0 failed (Windows) |
+| coordinator, Linux (`python:3.12-slim` container) | 308 passed, 30 skipped, **2 failed**. The failures are timing-sensitive tests; which ones fail varies between runs (`test_workflow_scheduler.py::test_due_scan_bounds_parallel_orders_and_stops_before_queued_jobs`, `test_kafka_orders.py::test_ack_is_explicit_next_offset_after_real_database_commit`) |
+| coordinator, Windows | 284–287 passed, 30 skipped, **23–26 failed** across two runs, a different set each time. Almost all are SQLite `database is locked`, so **run the coordinator tests on Linux, macOS or WSL** |
 
 PostgreSQL- and Kafka-backed tests are opt-in; each component guide explains how:
 [tracker](services/tracker/README.md), [coordinator](services/coordinator/VERIFICATION.md),
@@ -456,8 +497,8 @@ PARTSTREAM_URL=$URL scripts/acceptance/run.sh                 # all checks, 15-2
 ```
 
 It writes evidence to `docs/evidence/acceptance-<UTC stamp>/`. It drives orders without
-sign-in, so run it with `ORDER_AUTH_ENABLED=false`. Its checks need working orders, so on `main`
-apply the `QUOTE_PRICE_FIELDS` line from step 3 first. On Windows, run it from Git Bash. Some
+sign-in (direct `POST /api/orders`, v1 events), so run it with `ORDER_AUTH_ENABLED=false`. It does
+not exercise compare or confirm. On Windows, run it from Git Bash. Some
 checks call bash scripts: if they fail, set `PARTSTREAM_BASH` to Git Bash's `bash.exe`, and set
 `PYTHON=python` if `python3` is not found.
 
@@ -468,7 +509,8 @@ checks call bash scripts: if they fail, set `PARTSTREAM_BASH` to Git Bash's `bas
 | `Bind for 0.0.0.0:80 failed: port is already allocated` | Another program (or another PartStream copy) uses the port. Set `PUBLIC_HTTP_PORT=8080` in `infra/.env`, then `$C up -d --wait`. With the dev file, 5432/9092/8001… must be free too (`POSTGRES_HOST_PORT`, `KAFKA_HOST_PORT`) |
 | Two PartStream copies on one machine interfere | The compose network is named `partstream` on purpose, so stacks with different project names still share it and see each other's `postgres`/`kafka`. Run **one** PartStream stack per Docker host: `$C down` the other copy first |
 | `coordinator-intake` keeps restarting, `NoOffsetForPartitionError` | The step 4 bootstrap line was skipped on a fresh volume. Run it once, then `$C up -d coordinator-intake` |
-| Every order ends in `RECONCILIATION_REQUIRED`, reason `QUOTES_UNAVAILABLE` | The coordinator can't parse the sellers' quotes: apply the `QUOTE_PRICE_FIELDS=false` line from step 3, then `$C up -d --wait seller-1 seller-2 seller-3 seller-4 seller-5`. Orders that already failed stay failed; place a new one |
+| Compare shows every plan incomplete, `comparison_incomplete: true`, exclusions `UNSUPPORTED_CURRENCY` | A leftover local `QUOTE_PRICE_FIELDS=false` in `services/seller/config/` (an old workaround) hides prices. Remove it, then recreate the sellers: `git checkout -- services/seller/config` and `$C up -d --wait seller-1 seller-2 seller-3 seller-4 seller-5` |
+| `401 AUTH_REQUIRED` from compare or confirm; the page says sign-in is not enabled | Sign-in is off. These need `ORDER_AUTH_ENABLED=true` and a signed-in customer ([Customer sign-in](#customer-sign-in-google-via-supabase)) |
 | Orders stay ACCEPTED/PENDING | `$C ps`: are `coordinator-worker` and `coordinator-relay` Up (not Restarting)? `$C logs --tail=20 coordinator-relay`. `outbox_relay_stopped` means the relay cannot publish, so the tracker never sees updates (coordinator owner: Wendy) |
 | `db-init` exits non-zero, no app starts | `$C logs db-init`. `password authentication failed for user "postgres"`: `POSTGRES_PASSWORD` was changed after the volume was created; restore the old value. `variable ... not set`: a `*_DB_PASSWORD` is missing from `infra/.env` |
 | `backup.sh`: `cannot write to /mnt/data` (VM) | One-time: `sudo install -d -m 700 -o "$USER" -g "$USER" /mnt/data/backups` (runbook "Backups") |
@@ -485,9 +527,11 @@ More in the [runbook's troubleshooting table](docs/runbook.md#troubleshooting).
   needs an explicit demo opt-in. HTTPS needs a domain name (Caddyfile comment shows how).
 - **Simulated suppliers.** Parts, stock, prices and delivery times are sample data. There is no
   real shipping, no verified fitment and no AI.
-- **Sourcing flow pending:** catalog API, Compare price & delivery, plan confirmation and order
-  history arrive with PRs #32/#33. Until then the page's catalog is a static list, and sellers are
-  chosen by earliest delivery.
+- **Prices are simulated, and the parts subtotal excludes shipping and tax.**
+- **A comparison plan is valid for 5 minutes.** After that, or if a supplier's price or delivery
+  date changes, confirm is refused and the customer compares again.
+- **Order history is deferred (P1):** there is no `GET /api/orders` list yet. An order is viewed by
+  its ID.
 - Status is eventually consistent: it can lag the order by a few seconds.
 - One VM, one Postgres, one Kafka broker: no high availability. Backups are on the same disk
   unless copied off (runbook "Backups").
