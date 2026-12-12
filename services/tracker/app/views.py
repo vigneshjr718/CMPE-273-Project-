@@ -4,7 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events import as_utc
 from app.models import LineStatus, OrderStatus, StatusHistory
-from app.schemas import Attempt, Flags, LineView, OrderView, SelectedSeller
+from app.models import TERM_COLUMNS
+from app.schemas import (ActualReservation, ApprovedTermsView, Attempt, Flags, LineView,
+                         OrderView, SelectedSeller)
 
 # Semantics follow B's contracts/status-values.md.
 TERMINAL_LINE_STATES = {"DELIVERED", "UNFULFILLED"}
@@ -17,6 +19,13 @@ RECONCILIATION_REASONS = {"DELIVERY_AFTER_DEADLINE", "DELIVERY_DEADLINE_PASSED_U
 NO_SELLER_STATES = {"ACCEPTED", "PENDING", "QUOTING", "REPLACING", "UNFULFILLED"}
 # A successor in one of these states is a confirmed replacement.
 CONFIRMED_OUTCOMES = {"RESERVED", "DELIVERED"}
+# v2: the approved plan cannot be executed as approved; the customer must decide. Not
+# terminal (the line is not finished) and not success.
+ACTION_REQUIRED_STATES = {"PLAN_CHANGED"}
+# Reasons B uses for a missed deadline. A FLEXIBLE line has no deadline (only a preferred
+# date), so these never make it late or reconciliation-worthy.
+LATE_REASONS = {"DELIVERY_AFTER_DEADLINE", "DELIVERED_AFTER_DEADLINE",
+                "DELIVERY_DEADLINE_PASSED_UNCONFIRMED"}
 
 
 def _attempts(history: list[StatusHistory]) -> list[Attempt]:
@@ -46,9 +55,20 @@ def _replaced(attempts: list[Attempt]) -> bool:
                for a in attempts)
 
 
+def _approved_terms(line: LineStatus) -> ApprovedTermsView | None:
+    values = {name: getattr(line, name) for name in TERM_COLUMNS}
+    if all(value is None for value in values.values()):
+        return None  # v1 line
+    for name in ("preferred_by", "hard_deadline", "latest_acceptable_delivery_at"):
+        values[name] = as_utc(values[name])
+    return ApprovedTermsView(**values)
+
+
 def _line_view(line: LineStatus, history: list[StatusHistory]) -> LineView:
     attempts = _attempts(history)
     terminal = line.status in TERMINAL_LINE_STATES
+    flexible = line.timing_mode == "FLEXIBLE"
+    deadline_reason = line.reason in RECONCILIATION_REASONS and not flexible
     current = next((a for a in attempts if a.attempt_id == line.current_attempt_id), None)
     selected = None
     if (line.current_attempt_id and line.seller_id and line.status not in NO_SELLER_STATES
@@ -57,17 +77,25 @@ def _line_view(line: LineStatus, history: list[StatusHistory]) -> LineView:
             seller_id=line.seller_id, attempt_id=line.current_attempt_id,
             estimated_delivery_at=as_utc(line.estimated_delivery_at),
             delivery_status=line.delivery_status, delivered_at=as_utc(line.delivered_at))
+    actual = None
+    if (selected and current and current.outcome in CONFIRMED_OUTCOMES):
+        actual = ActualReservation(
+            seller_id=line.seller_id, attempt_id=line.current_attempt_id,
+            unit_price_cents=line.reserved_unit_price_cents, currency=line.reserved_currency,
+            estimated_delivery_at=as_utc(line.estimated_delivery_at))
     return LineView(
         line_id=line.line_id, part_id=line.part_id, quantity=line.quantity,
         needed_by=as_utc(line.needed_by), status=line.status, reason=line.reason,
         flags=Flags(
             pending=not terminal,
-            reconciliation_required=(line.status in UNCERTAIN_LINE_STATES
-                                     or line.reason in RECONCILIATION_REASONS),
+            reconciliation_required=line.status in UNCERTAIN_LINE_STATES or deadline_reason,
             replaced=_replaced(attempts),
-            terminal=terminal),
+            terminal=terminal,
+            action_required=line.status in ACTION_REQUIRED_STATES,
+            late=line.reason in LATE_REASONS and not flexible),
         selected_seller=selected, attempt_count=line.attempt_count, attempts=attempts,
-        last_updated=as_utc(line.last_updated))
+        last_updated=as_utc(line.last_updated),
+        approved_terms=_approved_terms(line), actual_reservation=actual)
 
 
 async def load_order_view(session: AsyncSession, order_id: str) -> OrderView | None:
@@ -89,7 +117,10 @@ async def load_order_view(session: AsyncSession, order_id: str) -> OrderView | N
             reconciliation_required=(order.status == "RECONCILIATION_REQUIRED"
                                      or any(v.flags.reconciliation_required for v in views)),
             replaced=any(v.flags.replaced for v in views),
-            terminal=terminal),
+            terminal=terminal,
+            action_required=(order.status in ACTION_REQUIRED_STATES
+                             or any(v.flags.action_required for v in views)),
+            late=any(v.flags.late for v in views)),
         order_created_seen=order.order_created_seen, state_version=order.state_version,
         created_at=as_utc(order.created_at), last_updated=as_utc(order.last_updated),
         lines=views)

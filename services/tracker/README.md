@@ -30,6 +30,31 @@ A's and B's event schemas are not in `contracts/` yet. `app/events.py` and `test
 copy the shapes from B's coordinator branch and B's draft `order.created` example.
 Both files are marked MOCK/PROVISIONAL.
 
+## Customer sourcing (v2 events, D-01)
+The tracker reads both event versions (PartStream final design agreement, sections 6 and 7):
+- **`order.created` v1**: unchanged. Lines have no approved terms (`approved_terms: null`).
+- **`order.created` v2**: every v1 field plus, per line, `policy`, `timing_mode`
+  (`HARD`/`FLEXIBLE`), `preferred_by`, `hard_deadline` (null when FLEXIBLE),
+  `approved_seller_id`, `max_unit_price_cents`, `currency`, `latest_acceptable_delivery_at`.
+  A's event is the authoritative approval, so a malformed v2 line is dead-lettered, not guessed.
+  An `order.created` with an unknown `schema_version` (3+) is dead-lettered too.
+- **B's v2 workflow events** repeat the approved terms on every line event. The tracker uses
+  them only to fill gaps until A's `order.created` arrives (never to overwrite it). Unreadable
+  fields there are dropped and the event still applies.
+- **Approved vs actual:** approved terms are stored separately from the seller's actual facts.
+  The actual unit price comes from `unit_price_cents` on an event for the line's **current**
+  attempt. `currency` alone is not an actual fact, because B repeats the approved currency on
+  every line event. A new attempt clears the previous attempt's price.
+- **`PLAN_CHANGED`** (line and order) sets `flags.action_required`. It is not terminal and not
+  success. `line.plan_changed` marks that attempt `REJECTED` (the seller took no stock).
+- **`flags.late`** is true only when B reports a missed-deadline reason, and never for a FLEXIBLE
+  line. The tracker never compares dates with its own clock.
+- Dedupe, `state_version` ordering, stale and out-of-order handling and dead letters are
+  unchanged. Migration `0003_sourcing_terms` only adds nullable columns to `line_status`.
+
+Response examples: [examples/](examples/). Contract: `contracts/openapi/status-api.yaml` v0.2.
+B's example events used by the tests: [tests/fixtures/sourcing/](tests/fixtures/sourcing/).
+
 ## Run tests (no Docker needed)
 ```bash
 cd services/tracker
@@ -40,7 +65,14 @@ python -m pytest -q
 Tests use temporary SQLite files. To run them on PostgreSQL instead, set
 `TRACKER_TEST_DATABASE_URL=postgresql+asyncpg://...`. **This drops the tracker tables, so use a
 disposable database only.** Setting it also enables `test_postgres_concurrency.py`, which covers
-row locks and unique-key races that SQLite cannot reproduce. Example using the compose Postgres
+row locks and unique-key races that SQLite cannot reproduce, and the PostgreSQL run of the
+0003 upgrade-on-existing-data test in `test_migrations.py`. A throwaway PostgreSQL 16 works too:
+```bash
+docker run -d --rm --name tracker-pg16-test -p 127.0.0.1:55416:5432 \
+  -e POSTGRES_PASSWORD=test -e POSTGRES_DB=tracker_test postgres:16
+TRACKER_TEST_DATABASE_URL=postgresql+asyncpg://postgres:test@127.0.0.1:55416/tracker_test python -m pytest -q
+docker rm -f tracker-pg16-test
+``` Example using the compose Postgres
 (dev port; your local `POSTGRES_HOST_PORT` may differ):
 ```bash
 docker exec -i partstream-postgres-1 psql -U postgres -c "CREATE DATABASE tracker_test OWNER tracker"

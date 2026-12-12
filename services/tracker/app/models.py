@@ -55,6 +55,25 @@ class LineStatus(Base):
     attempt_count: Mapped[int] = mapped_column(Integer)
     last_updated: Mapped[datetime] = mapped_column(TS)
 
+    # Customer-approved terms (order.created v2; migration 0003). All null for v1 orders.
+    # These are what the customer agreed to, not what a seller confirmed.
+    policy: Mapped[str | None] = mapped_column(String(40))
+    timing_mode: Mapped[str | None] = mapped_column(String(10))  # HARD | FLEXIBLE
+    preferred_by: Mapped[datetime | None] = mapped_column(TS)
+    hard_deadline: Mapped[datetime | None] = mapped_column(TS)
+    approved_seller_id: Mapped[str | None] = mapped_column(String(128))
+    max_unit_price_cents: Mapped[int | None] = mapped_column(Integer)
+    currency: Mapped[str | None] = mapped_column(String(3))
+    latest_acceptable_delivery_at: Mapped[datetime | None] = mapped_column(TS)
+    # Actual reservation facts of the CURRENT attempt, as B reported them from the seller's
+    # reply. Seller and ETA stay in seller_id / estimated_delivery_at above.
+    reserved_unit_price_cents: Mapped[int | None] = mapped_column(Integer)
+    reserved_currency: Mapped[str | None] = mapped_column(String(3))
+
+
+TERM_COLUMNS = ("policy", "timing_mode", "preferred_by", "hard_deadline", "approved_seller_id",
+                "max_unit_price_cents", "currency", "latest_acceptable_delivery_at")
+
 
 class StatusHistory(Base):
     """Every APPLIED event (append-only). Attempt history is derived from it."""

@@ -1,0 +1,106 @@
+{
+  "order_id": "ord-7f3c9a",
+  "status": "FULFILLED",
+  "flags": {
+    "pending": false,
+    "reconciliation_required": false,
+    "replaced": false,
+    "terminal": true,
+    "action_required": false,
+    "late": false
+  },
+  "order_created_seen": true,
+  "state_version": 10,
+  "created_at": "2026-11-23T17:00:00Z",
+  "last_updated": "2026-11-23T17:00:10Z",
+  "lines": [
+    {
+      "line_id": "line-1",
+      "part_id": "BMP-FR-2019CIV",
+      "quantity": 1,
+      "needed_by": "2026-11-25T17:00:00Z",
+      "status": "DELIVERED",
+      "reason": null,
+      "flags": {
+        "pending": false,
+        "reconciliation_required": false,
+        "replaced": false,
+        "terminal": true,
+        "action_required": false,
+        "late": false
+      },
+      "selected_seller": {
+        "seller_id": "seller-2",
+        "attempt_id": "7a4d099a-d170-57b5-91f8-850fe81a6169",
+        "estimated_delivery_at": "2026-11-24T21:00:00Z",
+        "delivery_status": "DELIVERED",
+        "delivered_at": "2026-11-24T20:40:00Z"
+      },
+      "attempt_count": 1,
+      "attempts": [
+        {
+          "attempt_id": "7a4d099a-d170-57b5-91f8-850fe81a6169",
+          "seller_id": "seller-2",
+          "outcome": "DELIVERED",
+          "reason": null,
+          "started_at": "2026-11-23T17:00:04Z",
+          "updated_at": "2026-11-23T17:00:09Z",
+          "replaces_attempt_id": null
+        }
+      ],
+      "last_updated": "2026-11-23T17:00:09Z",
+      "approved_terms": null,
+      "actual_reservation": {
+        "seller_id": "seller-2",
+        "attempt_id": "7a4d099a-d170-57b5-91f8-850fe81a6169",
+        "unit_price_cents": null,
+        "currency": null,
+        "estimated_delivery_at": "2026-11-24T21:00:00Z"
+      }
+    },
+    {
+      "line_id": "line-2",
+      "part_id": "HDL-LH-2019CIV",
+      "quantity": 2,
+      "needed_by": "2026-11-26T17:00:00Z",
+      "status": "DELIVERED",
+      "reason": null,
+      "flags": {
+        "pending": false,
+        "reconciliation_required": false,
+        "replaced": false,
+        "terminal": true,
+        "action_required": false,
+        "late": false
+      },
+      "selected_seller": {
+        "seller_id": "seller-4",
+        "attempt_id": "3545e7f0-0cee-5a61-a80c-d3005bb15c02",
+        "estimated_delivery_at": "2026-11-25T16:00:00Z",
+        "delivery_status": "DELIVERED",
+        "delivered_at": "2026-11-25T15:10:00Z"
+      },
+      "attempt_count": 1,
+      "attempts": [
+        {
+          "attempt_id": "3545e7f0-0cee-5a61-a80c-d3005bb15c02",
+          "seller_id": "seller-4",
+          "outcome": "DELIVERED",
+          "reason": null,
+          "started_at": "2026-11-23T17:00:07Z",
+          "updated_at": "2026-11-23T17:00:10Z",
+          "replaces_attempt_id": null
+        }
+      ],
+      "last_updated": "2026-11-23T17:00:10Z",
+      "approved_terms": null,
+      "actual_reservation": {
+        "seller_id": "seller-4",
+        "attempt_id": "3545e7f0-0cee-5a61-a80c-d3005bb15c02",
+        "unit_price_cents": null,
+        "currency": null,
+        "estimated_delivery_at": "2026-11-25T16:00:00Z"
+      }
+    }
+  ]
+}

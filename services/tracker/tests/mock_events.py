@@ -35,11 +35,31 @@ def encode(envelope: dict) -> bytes:
     return json.dumps(envelope).encode("utf-8")
 
 
+# order.created v2 (final design agreement section 6): every v1 field plus approved terms.
+# Shape copied from B's services/coordinator/examples/sourcing/order-created-v2.json.
+V2_LINES = [
+    {"line_id": "urgent", "part_id": "PART-0007", "quantity": 1,
+     "needed_by": "2026-11-27T17:00:00Z", "policy": "fastest_by_deadline",
+     "timing_mode": "HARD", "preferred_by": "2026-11-27T17:00:00Z",
+     "hard_deadline": "2026-11-27T17:00:00Z", "approved_seller_id": "seller-1",
+     "max_unit_price_cents": 12000, "currency": "USD",
+     "latest_acceptable_delivery_at": "2026-11-24T18:00:00Z"},
+    # FLEXIBLE: needed_by repeats the preferred date for v1 parsers only; it is NOT a deadline.
+    {"line_id": "clips", "part_id": "PART-0012", "quantity": 4,
+     "needed_by": "2026-11-26T17:00:00Z", "policy": "cheapest_flexible",
+     "timing_mode": "FLEXIBLE", "preferred_by": "2026-11-26T17:00:00Z",
+     "hard_deadline": None, "approved_seller_id": "seller-3",
+     "max_unit_price_cents": 600, "currency": "USD",
+     "latest_acceptable_delivery_at": "2026-12-01T18:00:00Z"},
+]
+
+
 def order_created(order_id: str, lines=None, *, event_id=None, at=T0,
-                  producer="order", top_level_order_id=False) -> tuple[str, bytes]:
+                  producer="order", top_level_order_id=False,
+                  schema_version=1) -> tuple[str, bytes]:
     envelope = {
         "event_id": event_id or str(uuid4()), "event_type": "order.created",
-        "schema_version": 1, "producer": producer, "occurred_at": at.isoformat(),
+        "schema_version": schema_version, "producer": producer, "occurred_at": at.isoformat(),
         "payload": {"order_id": order_id, "lines": lines or DEFAULT_LINES},
     }
     if top_level_order_id:
@@ -47,20 +67,35 @@ def order_created(order_id: str, lines=None, *, event_id=None, at=T0,
     return ORDER_TOPIC, encode(envelope)
 
 
-class Workflow:
-    """Emits B-style events for one order with a strictly increasing state_version."""
+def order_created_v2(order_id: str, lines=None, **kwargs) -> tuple[str, bytes]:
+    return order_created(order_id, lines or V2_LINES, schema_version=2, **kwargs)
 
-    def __init__(self, order_id: str, *, start=T0, lines=None):
+
+class Workflow:
+    """Emits B-style events for one order with a strictly increasing state_version.
+
+    schema_version=2 mimics B's approved-order events (orchestrator._emit on
+    feature/customer-sourcing): every line event starts from the line's approved terms."""
+
+    def __init__(self, order_id: str, *, start=T0, lines=None, schema_version=1):
         self.order_id, self.version = order_id, 0
         self.clock = start
-        self.lines = lines or DEFAULT_LINES
+        self.lines = lines or (V2_LINES if schema_version >= 2 else DEFAULT_LINES)
+        self.schema_version = schema_version
+
+    def _line_base(self, line_id):
+        part = next(item for item in self.lines if item["line_id"] == line_id)
+        if self.schema_version >= 2:
+            return dict(part)
+        return {"line_id": line_id, "part_id": part["part_id"], "quantity": part["quantity"]}
 
     def emit(self, event_type: str, payload: dict, *, producer="coordinator",
              version: int | None = None) -> tuple[str, bytes]:
         self.version = version if version is not None else self.version + 1
         self.clock += timedelta(seconds=1)
         return WORKFLOW_TOPIC, encode({
-            "event_id": str(uuid4()), "event_type": event_type, "schema_version": 1,
+            "event_id": str(uuid4()), "event_type": event_type,
+            "schema_version": self.schema_version,
             "producer": producer, "occurred_at": self.clock.isoformat(),
             "order_id": self.order_id, "state_version": self.version, "payload": payload,
         })
@@ -73,8 +108,7 @@ class Workflow:
 
     def line(self, event_type, line_id, line_status, status, *, attempt_id=None,
              seller_id=None, reason=None, version=None, **extra):
-        part = next(item for item in self.lines if item["line_id"] == line_id)
-        payload = {"line_id": line_id, "part_id": part["part_id"], "quantity": part["quantity"],
+        payload = {**self._line_base(line_id),
                    "line_status": line_status, "status": status, "reason": reason,
                    "attempt_id": attempt_uuid(attempt_id)}
         if seller_id:
@@ -84,10 +118,8 @@ class Workflow:
         return self.emit(event_type, payload, version=version)
 
     def reserving(self, line_id, attempt_id, seller_id, replaces=None):
-        part = next(item for item in self.lines if item["line_id"] == line_id)
         return self.emit("line.reserving", {
-            "line_id": line_id, "part_id": part["part_id"], "quantity": part["quantity"],
-            "line_status": "RESERVING",
+            **self._line_base(line_id), "line_status": "RESERVING",
             "status": "PROCESSING", "attempt_id": attempt_uuid(attempt_id), "seller_id": seller_id,
             "operation_key": f"reserve-{uuid4().hex}", "replaces_attempt_id": attempt_uuid(replaces)})
 
@@ -181,3 +213,42 @@ def reconciliation_required(order_id="ord-reconcile"):
                 "RECONCILIATION_REQUIRED", attempt_id="att-lost", seller_id="seller-5",
                 reason="RETRY_BUDGET_EXHAUSTED"),
     ]
+
+
+# ---------------------------------------------------------------- v2 scenarios
+def v2_reserved(order_id="ord-v2-reserved"):
+    """Both approved lines reserved; the seller confirmed a LOWER price than approved."""
+    wf = Workflow(order_id, schema_version=2)
+    return [
+        order_created_v2(order_id),
+        wf.accepted(), wf.started(),
+        wf.line("line.quoting", "urgent", "QUOTING", "PROCESSING"),
+        wf.reserving("urgent", "att-u1", "seller-1"),
+        wf.line("line.reserved", "urgent", "RESERVED", "PROCESSING", attempt_id="att-u1",
+                seller_id="seller-1", estimated_delivery_at="2026-11-24T17:00:00+00:00",
+                unit_price_cents=11500, currency="USD"),
+        wf.line("line.quoting", "clips", "QUOTING", "PROCESSING"),
+        wf.reserving("clips", "att-c1", "seller-3"),
+        wf.line("line.reserved", "clips", "RESERVED", "RESERVED", attempt_id="att-c1",
+                seller_id="seller-3", estimated_delivery_at="2026-11-30T17:00:00+00:00",
+                unit_price_cents=550, currency="USD"),
+    ], wf
+
+
+def v2_plan_changed(order_id="ord-v2-changed"):
+    """The urgent line reserved; the clips seller refused the approved price."""
+    wf = Workflow(order_id, schema_version=2)
+    return [
+        order_created_v2(order_id),
+        wf.accepted(), wf.started(),
+        wf.line("line.quoting", "urgent", "QUOTING", "PROCESSING"),
+        wf.reserving("urgent", "att-u1", "seller-1"),
+        wf.line("line.reserved", "urgent", "RESERVED", "PROCESSING", attempt_id="att-u1",
+                seller_id="seller-1", estimated_delivery_at="2026-11-24T17:00:00+00:00",
+                unit_price_cents=12000, currency="USD"),
+        wf.line("line.quoting", "clips", "QUOTING", "PROCESSING"),
+        wf.reserving("clips", "att-c1", "seller-3"),
+        wf.line("line.plan_changed", "clips", "PLAN_CHANGED", "PLAN_CHANGED",
+                attempt_id="att-c1", seller_id="seller-3", reason="PRICE_CHANGED",
+                reservation_id=None),
+    ], wf

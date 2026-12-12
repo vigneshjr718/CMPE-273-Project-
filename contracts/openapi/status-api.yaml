@@ -1,12 +1,29 @@
 openapi: 3.1.0
 info:
   title: PartStream Status API
-  version: 0.1.0-draft
+  version: 0.2.0
   description: |
     Read-only view of order progress, served by the **tracker** (owner: D).
     Consumer: A's frontend (`status.html`, via the public proxy).
 
-    **Status: DRAFT v0.1.** Needs review by A (UI consumer) and B (source of workflow states).
+    **v0.2 (customer sourcing, additive).** Every v0.1 field, status code and meaning is
+    unchanged. Added: `PLAN_CHANGED` (order and line), `flags.action_required`, `flags.late`,
+    and per line `approved_terms` (what the customer approved, from `order.created` v2) and
+    `actual_reservation` (what the seller confirmed). v1 orders have `approved_terms: null`.
+    The v0.2 fields are always sent by the tracker but are not `required`, so v0.1 clients
+    and examples stay valid.
+
+    ## Approved terms vs actual facts
+    `approved_terms` are the customer's approved **estimates** (policy, preferred date, hard
+    deadline, approved seller, maximum unit price, latest acceptable delivery). They are not
+    seller facts. `actual_reservation` is null until the seller confirmed the current attempt
+    (RESERVED or DELIVERED); only then show the real seller, unit price and ETA. Never show an
+    approved quote as a guaranteed delivery.
+
+    ## Timing modes
+    `timing_mode: HARD` means `hard_deadline` is a strict limit. `FLEXIBLE` has no deadline:
+    `preferred_by` is a wish, and `needed_by` only repeats it for v1 clients. A FLEXIBLE line
+    is never `late` because its preferred date passed.
 
     ## Where the data comes from
     The tracker builds this view only from Kafka events (see `contracts/events/topics.md`):
@@ -181,7 +198,11 @@ components:
         - `RECONCILIATION_REQUIRED`: an uncertain line or cancellation, exhausted recovery,
           unavailable quotes, or a known late/unconfirmed overdue reservation needs attention.
           Not success, and not failure either.
-      enum: [ACCEPTED, PENDING, PROCESSING, RESERVED, PARTIALLY_RESERVED, FULFILLED, PARTIALLY_FULFILLED, UNFULFILLED, RECONCILIATION_REQUIRED]
+        - `PLAN_CHANGED` (v0.2): at least one approved line cannot be executed as approved
+          (price, ETA or stock changed, or the approved seller is unavailable). The customer
+          must review it (`flags.action_required`). Other lines keep their real state, for
+          example RESERVED. Not success, and not final.
+      enum: [ACCEPTED, PENDING, PROCESSING, RESERVED, PARTIALLY_RESERVED, FULFILLED, PARTIALLY_FULFILLED, UNFULFILLED, RECONCILIATION_REQUIRED, PLAN_CHANGED]
 
     LineStatusValue:
       type: string
@@ -191,7 +212,9 @@ components:
         `UNFULFILLED`. `REPLACING` means the old reservation's cancellation is confirmed and a
         successor is being sought. Uncertain (show "checking", never failed/cancelled/refunded):
         `UNKNOWN`, `RECONCILING`, `CANCELLATION_PENDING`, `RECONCILIATION_REQUIRED`.
-      enum: [ACCEPTED, PENDING, QUOTING, RESERVING, RESERVED, UNKNOWN, RECONCILING, CANCELLATION_PENDING, REPLACING, DELIVERED, UNFULFILLED, RECONCILIATION_REQUIRED]
+        `PLAN_CHANGED` (v0.2): the approved seller refused the approved terms, or the line
+        cannot run as approved. No stock is held by the refused attempt. Action required.
+      enum: [ACCEPTED, PENDING, QUOTING, RESERVING, RESERVED, UNKNOWN, RECONCILING, CANCELLATION_PENDING, REPLACING, DELIVERED, UNFULFILLED, RECONCILIATION_REQUIRED, PLAN_CHANGED]
 
     AttemptOutcome:
       type: string
@@ -199,7 +222,8 @@ components:
         Tracker-derived summary of one reservation attempt, based on B's events.
         - `IN_PROGRESS`: `line.reserving` seen, no result yet.
         - `RESERVED`: `line.reserved`.
-        - `REJECTED`: `line.reservation_rejected` (seller said no, with no side effect).
+        - `REJECTED`: `line.reservation_rejected` (seller said no, with no side effect), or
+          `line.plan_changed` for that attempt (v0.2: the seller refused the approved terms).
         - `UNCERTAIN`: `line.unknown` or reconciliation is still in progress.
         - `UNCERTAIN` also covers `line.cancelling` / `line.cancellation_deferred` (cancellation
           not yet proven).
@@ -231,6 +255,17 @@ components:
         terminal:
           type: boolean
           description: No further changes are expected (every line is DELIVERED or UNFULFILLED).
+        action_required:
+          type: boolean
+          description: |
+            v0.2. The customer must act: a line (or the order) is PLAN_CHANGED. Not terminal and
+            not success. Always false for v1 orders.
+        late:
+          type: boolean
+          description: |
+            v0.2. B reported a missed hard deadline (DELIVERY_AFTER_DEADLINE,
+            DELIVERED_AFTER_DEADLINE or DELIVERY_DEADLINE_PASSED_UNCONFIRMED). Never true for a
+            FLEXIBLE line. The tracker does not compare dates with its own clock.
 
     SelectedSeller:
       type: object
@@ -247,6 +282,40 @@ components:
             Last successful delivery observation B reported. null means no observation yet (not a
             failure); a failed poll keeps the previous value.
         delivered_at: { type: [string, 'null'], format: date-time }
+
+    ApprovedTerms:
+      type: object
+      description: |
+        v0.2. What the customer approved for this line (`order.created` v2). Estimates, not
+        seller facts. Null for v1 orders.
+      required: [policy, timing_mode, preferred_by, hard_deadline, approved_seller_id, max_unit_price_cents, currency, latest_acceptable_delivery_at]
+      properties:
+        policy:
+          type: [string, 'null']
+          description: fastest_by_deadline, cheapest_by_deadline or cheapest_flexible (open list).
+        timing_mode: { type: [string, 'null'], enum: [HARD, FLEXIBLE, null] }
+        preferred_by: { type: [string, 'null'], format: date-time }
+        hard_deadline:
+          type: [string, 'null']
+          format: date-time
+          description: Null for FLEXIBLE lines.
+        approved_seller_id: { type: [string, 'null'] }
+        max_unit_price_cents: { type: [integer, 'null'], minimum: 1 }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$' }
+        latest_acceptable_delivery_at: { type: [string, 'null'], format: date-time }
+
+    ActualReservation:
+      type: object
+      description: |
+        v0.2. What the seller confirmed for the line's current attempt (RESERVED or DELIVERED).
+        `unit_price_cents` and `currency` are null for v1 orders (sellers reported no price).
+      required: [seller_id, attempt_id, unit_price_cents, currency, estimated_delivery_at]
+      properties:
+        seller_id: { type: string }
+        attempt_id: { type: string }
+        unit_price_cents: { type: [integer, 'null'], minimum: 1 }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$' }
+        estimated_delivery_at: { type: [string, 'null'], format: date-time }
 
     Attempt:
       type: object
@@ -277,6 +346,8 @@ components:
           description: |
             Null only while neither A's order.created nor B's workflow.accepted has been
             processed for this line (the same applies to part_id and quantity).
+            For a v2 FLEXIBLE line this is the preferred date, not a deadline; use
+            `approved_terms.timing_mode`.
         status: { $ref: '#/components/schemas/LineStatusValue' }
         reason:
           type: [string, 'null']
@@ -300,6 +371,14 @@ components:
           description: Attempt history summary, oldest first.
           items: { $ref: '#/components/schemas/Attempt' }
         last_updated: { type: string, format: date-time }
+        approved_terms:
+          oneOf:
+            - $ref: '#/components/schemas/ApprovedTerms'
+            - type: 'null'
+        actual_reservation:
+          oneOf:
+            - $ref: '#/components/schemas/ActualReservation'
+            - type: 'null'
 
     OrderStatus:
       type: object
