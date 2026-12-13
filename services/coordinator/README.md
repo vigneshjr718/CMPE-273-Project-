@@ -7,13 +7,16 @@ Kafka intake and outbox publication. It owns its service code and database state
 
 Customer sourcing implementation and W-01–W-03 handoffs are documented in
 [SOURCING.md](SOURCING.md), with local evidence in [evidence/RESULTS.md](evidence/RESULTS.md).
-Per-part customization is P0. v2 rollout still requires the order gateway and tracker
-changes described there; the existing v1 baseline remains supported.
+Per-part customization is P0. The order gateway, approved v2 workflows, tracker v2
+and deployment routes are merged on main. Alicia reported successful public sign-in,
+comparison, confirmation and tracking to RESERVED. The legacy v1 baseline remains supported.
 
 Implemented: transactional order intake; concurrent seller quote collection;
 durable reservation attempts; bounded lookup and same-key replay reconciliation;
 transactional outbox publication; delivery polling; confirmed cancellation/fencing
-and safe replacement; and persisted workflow scheduling with restart recovery.
+and safe replacement for legacy v1 orders; and persisted workflow scheduling with restart recovery.
+Approved v2 orders retain same-key reconciliation and restart recovery, but never
+automatically substitute another seller. Definitive changed terms require review.
 Intake, the workflow worker, outbox relay, and HTTP API run as separate processes.
 The API's readiness check covers its database and migrations, not worker progress.
 

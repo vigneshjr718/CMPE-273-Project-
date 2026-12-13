@@ -1,5 +1,13 @@
 # Delivery observations and late detection
 
+Version scope: delivery polling and same-key uncertainty recovery remain supported
+for legacy v1 and approved v2 orders. For approved v2, only a hard deadline can
+trigger late/overdue attention; a flexible preference alone cannot. V2 never
+silently cancels or replaces an approved seller. References below to automatic
+replacement apply to legacy v1 only. Historical demo results retain their stated
+environment limits; coordinate VM fault tests and restarts with Alicia.
+
+
 ## Local verification
 With PostgreSQL running, activate services/coordinator/.venv, then:
 

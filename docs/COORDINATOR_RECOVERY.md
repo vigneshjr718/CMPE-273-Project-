@@ -5,6 +5,19 @@ claims that every scenario has already been verified in the deployed full stack.
 See [B's recorded verification](../services/coordinator/VERIFICATION.md) for the
 infrastructure and controlled-seller limits of each test or demo.
 
+## Version scope
+
+Lost-response reconciliation and durable worker restart recovery apply to both legacy
+v1 orders and approved v2 orders. V2 reuses the approved seller, operation key and
+saved request body; a timeout never authorizes a new supplier. Definitive changed
+terms produce PLAN_CHANGED and require review while other reservations remain real.
+
+The automatic cancellation/fencing/replacement flow below is for legacy v1 orders.
+Approved v2 orders do not automatically cancel or replace sellers, including when a
+hard delivery estimate becomes late. Re-approval is not implemented. A flexible
+preferred date is not a hard deadline. Do not use a new customer-UI v2 order to
+demonstrate legacy automatic replacement.
+
 ## Reservation committed but response lost
 
 The important failure is uncertainty: the seller can commit stock while B receives
@@ -49,7 +62,7 @@ sequenceDiagram
 The sequence diagram shows the successful lookup path. The numbered explanations
 above also cover its alternative outcomes; they are not additional HTTP calls.
 
-## Safe replacement after a late reservation
+## Safe replacement after a late reservation (legacy v1)
 
 ```mermaid
 flowchart TD
@@ -109,7 +122,7 @@ Recovery needs a deliberate operational decision, not silent offset advancement.
 |---|---|---|
 | Normal order | Order ID, seller assignments, and status progress | Saved workflow and seller reservation identities |
 | Seller committed but reply lost | Order eventually reflects the original reservation | Same operation key; one logical reservation; successful lookup |
-| Late seller replacement | Replacement assignment and status after safe cancellation | Predecessor fence receipt and linked successor attempt |
+| Legacy v1 late seller replacement | Replacement assignment and status after safe cancellation | Predecessor fence receipt and linked successor attempt |
 | Coordinator worker restart | Same order continues without resubmission | Different worker PID; original attempt/key preserved; persisted job resumed |
 | Duplicate event replay | No extra order/workflow | Inbox/order uniqueness and committed-offset evidence |
 
