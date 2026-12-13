@@ -1,5 +1,30 @@
 # Coordinator verification
 
+## Post-sourcing regression audit — December 13, 2026
+
+Base main: `20c8ba8` (merged README PR #38), CPython 3.12. Coordinator
+requirements-dev.txt installed in an isolated environment; socksio was added only
+for this environment's HTTP proxy support. No dependency pins changed.
+
+- Full coordinator suite with COORDINATOR_TRACKER_SOURCE pointing at this checkout's
+  services/tracker directory: **322 passed, 18 skipped in 29.97 seconds**.
+- Includes legacy reconciliation, delivery, cancellation/fencing/replacement,
+  durable scheduling/restart tests, approved-v2 recovery and contract tests, and
+  B outbox events passed through the current D decoder/projector/view.
+- Tracker projection checks use temporary SQLite state and controlled sellers;
+  they do not use a live Kafka broker. Optional infrastructure checks remained
+  skipped. No new real PostgreSQL/Kafka recovery run or public VM fault test was
+  performed in this audit.
+- Recovery semantics differ by order version: both recover uncertain writes using
+  the original operation identity and resume saved jobs. Automatic cancellation
+  and replacement remain legacy v1 behavior. Approved v2 lines never substitute
+  an unapproved seller; definitive changed terms require customer review.
+
+To repeat, install the coordinator development requirements, set
+COORDINATOR_TRACKER_SOURCE to the absolute services/tracker path in the same
+checkout, and run `python -m pytest -q` from services/coordinator. Historical
+results below remain tied to their original revision and infrastructure scope.
+
 ## Empty-partition bootstrap and D integration follow-up — November 28, 2026
 
 Base main: 7d0511e234e9435ce68580c7359839ddf2cab640. D integration PR #17 source:

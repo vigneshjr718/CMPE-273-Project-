@@ -119,10 +119,11 @@ the same terms, plus actual reservation fields when known. New event:
 | Hard delivery late/overdue | Existing reconciliation-required reason, preserving the real reservation; no v2 automatic cancellation/replacement |
 | FLEXIBLE | No hard deadline; preferred date alone never marks it late |
 
-Update D and shared v2 schemas before A emits v2. The existing root v1 shared schema
-is deliberately unchanged; its exact v1 event catalog regression is retained,
-with the new v2 event asserted separately. Legacy tracker projection tests still
-run against the actual tracker source. This does not establish v2 tracker support.
+The shared workflow schema now supports versions 1 and 2, including line.plan_changed
+and PLAN_CHANGED. The outbox encoder publishes the saved version unchanged and
+rejects unsupported versions. The merged tracker reads both creation-event versions.
+Legacy B-to-D projection tests and approved-v2 outbox/contract tests have different
+scopes; neither alone establishes every public failure/recovery scenario.
 
 ## Migration, configuration and rollout
 
@@ -153,21 +154,28 @@ fingerprints include them.
 
 Deploy C schema/conditional reserve → migrated B HTTP/intake/workers/outbox →
 upgraded D → A gateways/schema and UI. Keep auth/CSRF settings and internal-only
-seller/coordinator routes. No shared deployment/fault test was run in this work.
+seller/coordinator routes. This readers-before-writers rule still applies to future
+upgrades; the sourcing rollout itself is complete. Coordinate VM redeploys and
+fault tests with Alicia to avoid disrupting demo recordings.
 
-## Remaining integration and P1 scope
+## Integration status and remaining scope
 
-At baseline `679af99`, public catalog/compare/history APIs and server plan snapshots
-are absent; the tracker is still v1. The new UI intentionally reports dependency
-errors until Vignesh’s routes and Alicia’s routing/tracker changes land. No bypass,
-mock production data, or duplicate order-service ranking was added. P1 account
-history is deferred because its API is absent; existing owned tracking and clearly
-labeled browser-local recent IDs remain. Additional P1 cancellation evidence is
-not a release prerequisite; the existing legacy safety suite remains intact.
+The gateway, owned plan snapshots, tracker v2 and public proxy routes are merged.
+Alicia reported that the integrated rehearsal passed default comparison (three
+plans), customization (four plans), approved-seller reservation, same-key confirmation,
+comparison without reservations, internal-route 404 responses and no stuck outbox
+rows. Her subsequent public checks passed Google sign-in, comparison, confirmation,
+tracking to RESERVED and cross-account access denial (404).
 
-Public Google login, cross-device/customer isolation, PostgreSQL/Kafka races,
-public proxy behavior, and clean deployment/backup verification still need the
-integrated environment. Local mocks/SQLite/Chromium checks do not prove them.
+Order history and changed-plan re-approval remain deferred. Additional P1
+cancellation evidence is not a release prerequisite. Legacy v1 cancellation/fencing
+and replacement remain supported; approved v2 lines preserve original sellers,
+keys and request bodies during uncertain-outcome recovery instead of substituting.
+Use a hard deadline on every line when demonstrating complete by-deadline plans.
+
+The above public results are team-reported functional observations, not measured
+cloud throughput or a public fault-injection result. Keep historical PostgreSQL/Kafka
+and controlled-seller evidence tied to its recorded revisions and environment.
 
 ## Report-ready explanation
 

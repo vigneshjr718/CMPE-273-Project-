@@ -1,7 +1,13 @@
-# Confirmed cancellation and safe replacement
+# Confirmed cancellation and safe replacement (legacy v1)
 
-The seller fencing contract is provisional. Controlled demos validate coordinator
-behavior, while live C integration and C's persistent fencing require joint checks.
+This guide's cancellation/replacement flow applies to legacy v1 orders. Approved
+v2 lines are skipped by the replacement driver: they retain the approved seller
+and recover uncertain writes through same-key reconciliation. Definitive term
+changes require customer review; automatic v2 substitution is disabled.
+
+The commands and historical results below use controlled sellers unless explicitly
+stated otherwise. They do not establish a new public VM failure/recovery result.
+Coordinate any real seller fault, cancellation or worker restart with C/D first.
 
 ## Local verification
 From the repository root with the Python virtual environment created:
@@ -30,7 +36,8 @@ fence. Recorded results are in VERIFICATION.md; this is controlled seller eviden
 The demo retains its unique order as evidence and does not contact seller HTTP
 endpoints or publish Kafka records. Kafka is exercised by the separate opt-in test.
 
-Production-adapter manual batch, only after C agrees/implements the proposal:
+Manual batch for a legacy v1 order, only with a compatible seller fencing contract
+and an agreed operational test window:
 
 ```bash
 python -m app.tools.replace_order --order-id YOUR_ORDER_ID
