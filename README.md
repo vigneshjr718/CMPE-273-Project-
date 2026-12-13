@@ -24,18 +24,32 @@ failed. Replacement requires a confirmed cancellation and a durable fence, so th
 operation can never reserve or deliver later. If safe recovery is not possible, the system
 shows that outcome instead of promising success or retrying forever.
 
-### What is on `main` today, and what is pending
+### Current implementation and verification
+
+Sourcing PRs #32–#37 are merged; the integrated release is `7c459bb`.
 
 | Feature | Status |
 |---|---|
-| Public catalog page, multi-part order form, order tracking page | On `main`. The page's catalog is a static file (`services/order/web/catalog.json`) that is out of date with the sellers' part names |
-| Placing an order on `main` | Needs a one-line seller setting until PR #33 merges (see step 3) |
-| Supplier stock, **price** and delivery estimate per quote; price-checked reservations | On `main` (sellers, PR #31) |
-| Coordinator picks a seller per line by **earliest delivery** before the needed-by date | On `main` |
-| Optional Google sign-in and per-customer order ownership | On `main`, off by default |
-| **Sourcing flow:** live catalog API, **Compare price & delivery** (three plans, plus a custom one), confirm a plan, order history | **Available after PRs #32/#33 merge** (order service: Vignesh; UI and coordinator: Wendy) |
-| Tracker shows approved terms, actual price and "action required" for changed plans | Available after PR #34 merges (Alicia) |
-| `deploy.sh` backs up before migrations and checks the coordinator relay | Available after PR #35 merges (Alicia) |
+| Live catalog, search and pagination | Implemented through `/api/catalog`; the UI reads supplier data through the Order Service |
+| Compare price and delivery | Three standard plans; custom per-line priorities add a fourth plan. Comparing creates no order and reserves no stock |
+| Plan confirmation | Owned, expiring plans; validation before order creation; customer-scoped idempotency and v2 `order.created` events |
+| Approved fulfillment | Reserves at approved sellers within approved price/delivery limits; changed terms require review |
+| Tracking | Approved limits and actual reserved prices shown separately; `PLAN_CHANGED` is action required even while pending |
+| Customer authentication | Google via Supabase, server-held PKCE, sessions, CSRF and customer ownership gates; browsing remains public |
+| Deploy safeguards | Pre-migration backup when PostgreSQL is running, relay startup checks, catalog/compare proxy routes and internal coordinator URL configuration |
+| Order history (`GET /api/orders`) | Deferred; no active customer history link |
+
+**Verification evidence:** Alicia reported deployment at `7c459bb`, healthy services and a
+working public catalog. Her subsequent public checks passed Google sign-in, default comparison
+(three plans), custom comparison (four plans), confirmation, tracking to `RESERVED`, and
+cross-account access denial (404). These are team-reported public checks, not a throughput
+benchmark or a claim that every failure scenario was exercised publicly.
+
+The integrated rehearsal additionally checked same-key/same-order confirmation, no stock
+reserved during comparison, internal-route 404 responses, and zero stuck outbox rows.
+For a demonstration with all three standard plans complete, give every line a hard deadline;
+without one, the two by-deadline plans can be incomplete while a flexible option is available.
+Coordinate any VM redeploy or fault test with the deployment owner before recording.
 
 ## Architecture
 
@@ -103,13 +117,17 @@ flowchart TD
     Browser -->|"Use application"| Proxy
 ```
 
+Before order creation, the UI reads `/api/catalog` and requests `/api/sourcing/compare`.
+The Order Service calls B internally and stores an owned, expiring sourcing plan. Confirmation
+uses the selected plan/option references and an idempotency key.
+
 1. The browser submits `POST /api/orders`; the proxy forwards to A's `/orders`.
    A commits the order and its creation outbox event before returning acceptance.
 2. A's publisher sends the saved event to `order.created`, using `order_id` as the key.
 3. B atomically stores the workflow, inbox record, initial outbox event, and durable
    job before committing the Kafka offset. Intake does not contact sellers.
-4. B's separate worker queries sellers concurrently and attempts reservations with
-   selected sellers. It persists attempt keys before writes, polls delivery, and
+4. For legacy v1 orders, B's separate worker queries sellers concurrently and selects
+   sellers. For approved v2 orders, it reserves only at approved sellers. It persists attempt keys before writes, polls delivery, and
    reconciles uncertainty. Sellers do not publish Kafka events in this version.
 5. Workflow changes and their outbox events commit together. B's relay publishes
    saved events, retaining event IDs and per-order state versions on replay.
@@ -152,7 +170,7 @@ Run every command from the repository root in a **bash** shell. On Windows, use 
 | Memory for Docker | About 1.5–2.5 GB while running (measured 2.3 GiB on the VM; Kafka about 1 GB). Give Docker at least **4 GB**. A machine with 8 GB of RAM is comfortable | Docker Desktop → Settings → Resources |
 | Disk | About 3 GB for images | |
 | git, openssl, curl | any recent version | `git --version`, `openssl version`, `curl --version` |
-| Python 3.12 and Node 18+ | only for running the tests (section "Tests") | |
+| Python 3.12 and Node 24+ | only for running the tests (section "Tests") | |
 
 OS notes:
 - **macOS:** Docker Desktop (Apple silicon or Intel). openssl and curl are already installed.
@@ -197,19 +215,14 @@ grep -c local_only infra/.env   # prints 0: no placeholder passwords left
   URL=http://localhost:8080      # or URL=http://localhost if you keep port 80
   ```
 
-**Required on `main` until PR #33 merges:** the sellers (PR #31) add price fields to every quote,
-and the coordinator on `main` rejects quotes with fields it doesn't know. Without the next line,
-every order ends in `RECONCILIATION_REQUIRED` with reason `QUOTES_UNAVAILABLE`. The setting turns
-the new fields off. It changes tracked files locally, so don't commit it; undo it with
-`git checkout -- services/seller/config` once #33 is on `main`.
+Current sellers and coordinator support price-bearing quotes together. Keep seller
+`QUOTE_PRICE_FIELDS=true` for sourcing; the pre-#33 workaround that disabled price fields
+is obsolete.
 
-```bash
-for n in 1 2 3 4 5; do echo "QUOTE_PRICE_FIELDS=false" >> services/seller/config/seller-$n.env; done
-```
-
-**Customer sign-in is off by default** (`ORDER_AUTH_ENABLED=false`). For a quick local try,
-leave it off: you can then place and track orders without logging in. To turn on Google
-sign-in, see [Customer sign-in](#customer-sign-in-google-via-supabase) below.
+**Customer sign-in is off by default** (`ORDER_AUTH_ENABLED=false`). Configure Google sign-in
+as described in [Customer sign-in](#customer-sign-in-google-via-supabase) to use the customer
+sourcing UI. Comparison and plan confirmation require an authenticated customer. The legacy
+API-only example in step 7 works with authentication disabled.
 
 ### 4. Build and start
 
@@ -248,6 +261,9 @@ A later `$C up -d --wait` on existing volumes took under 2 minutes.
 free. Never use it on the cloud VM.
 
 ### 5. Check that everything is up
+
+Set `URL` to match `PUBLIC_HTTP_PORT`, for example `URL=http://localhost` for port 80
+or `URL=http://localhost:8080` for port 8080.
 
 ```bash
 $C ps -a          # every long-running service "Up" and, where it has a check, "(healthy)";
@@ -298,15 +314,23 @@ Resetting stock is for throwaway test databases only. See "Resetting a TEST data
 
 ### 7. Place your first order
 
-**In the browser:** open `$URL` (for example <http://localhost:8080/>).
-1. Search or browse the catalog, then add one or more parts to the order. On `main`, the page's
-   catalog is an older static list: its part names differ from the sellers' current names, and it
-   doesn't include the repair-story parts `PART-0041`…`PART-0044`. The part IDs still work.
-2. For each line, set a quantity and a needed-by date a few days ahead.
-3. Submit. The page shows a tracking ID and then each line's status. Within a few seconds the
-   lines go from *accepted/processing* to **RESERVED** with a seller and an estimated delivery.
+**In the browser** (Google sign-in configured): open `$URL` (for example <http://localhost:8080/>).
+1. Browse or search the live supplier catalog and add parts to the list.
+2. Set quantities, preferred dates and hard deadlines, and sign in when prompted. Supply a
+   hard deadline for every line to make both by-deadline policies eligible; actual offers
+   must still satisfy quantity and delivery constraints.
+3. Select **Compare price & delivery** for three standard plans. Custom per-line priorities
+   request a fourth plan. Incomplete plans cannot be confirmed.
+4. Review sellers, prices and arrivals, then confirm a complete plan. Comparison reserves
+   nothing. Confirmation re-validates the saved plan; stock and terms can still change
+   before reservation.
+5. Track the returned order ID. Approved v2 orders reserve only at approved sellers. The
+   view separates approved maximum prices from actual reserved prices. Changed terms
+   require review while other confirmed reservations remain visible.
+6. If a response is lost, retry the same saved confirmation. The UI retains its body and
+   idempotency key, including across reload, to recover the original order after plan expiry.
 
-**With the API instead** (sign-in off):
+**Legacy API example** (authentication disabled; does not exercise approved sourcing):
 
 ```bash
 curl -s -X POST $URL/api/orders \
@@ -327,11 +351,12 @@ How to read the status ([contract](contracts/openapi/status-api.yaml),
 - `404 ORDER_NOT_YET_VISIBLE` right after submitting means "still processing": the tracker has
   not seen the order yet.
 - Top-level `status`: the order as a whole, e.g. `ACCEPTED` → `PENDING` → `RESERVED`, and later
-  `DELIVERED`. `UNFULFILLED` means no seller could safely fill a line.
+  `FULFILLED`. `DELIVERED` is a line state. `UNFULFILLED` means no seller could safely fill a line.
 - `lines[].status`, `lines[].selected_seller` (seller, estimated delivery, delivery status) and
   `lines[].attempts` show what happened per line, including retries and replacements.
-- `flags.pending` means work is still in progress: keep polling. `flags.terminal` means the order
-  is finished: stop polling.
+- `flags.pending` means nonterminal. `PLAN_CHANGED` remains pending but requires review;
+  do not present it as ordinary automatic progress. `flags.action_required` marks review states.
+  `flags.terminal` means stop polling.
 
 ### 8. Stop, restart, wipe
 
@@ -397,7 +422,7 @@ is public. Never put the real IP, keys or passwords in the repository; docs use 
 
 Rules for a deploy that changes schemas:
 1. **Back up before migrations:** `scripts/backup.sh`. Services migrate their databases when they
-   start. After PR #35, `deploy.sh` does this automatically.
+   start. `deploy.sh` does this automatically when PostgreSQL is running unless explicitly skipped.
 2. **Rollout order** (team design agreement §7): sellers and coordinator together
    (the old coordinator rejects the new quote fields), then the tracker, then the order service
    and UI (which start sending new events), then the proxy. Check health between steps.
@@ -419,10 +444,10 @@ the macOS/Linux venv path; on Windows (Git Bash) use `py -3.12 -m venv .venv` an
 cd services/tracker && python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt && python -m pytest -q; deactivate; cd ../..
 
-# Order service (A) + customer UI (B): Python tests, then the UI logic tests (Node 18+)
+# Order service (A) + customer UI (B): Python tests, then UI model/DOM tests (Node 24+)
 cd services/order && python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt && python -m pytest -q; deactivate; cd ../..
-node --test services/order/tests/test_customer_ui.cjs
+(cd services/order/tests && npm ci && npm test)
 
 # Coordinator (B)
 cd services/coordinator && python3.12 -m venv .venv && source .venv/bin/activate
@@ -433,15 +458,18 @@ cd services/seller && python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt && python -m pytest -q; deactivate; cd ../..
 ```
 
-Results from a fresh clone of `main` at `679af99` (Windows, Python 3.12):
+Recorded development checks (separate executions; not summed into a release-wide count):
 
-| Suite | Result |
-|---|---|
-| tracker | 47 passed, 3 skipped |
-| seller (unit) | 33 passed, 48 skipped (DB tests need `TEST_DATABASE_URL`) |
-| order | 48 passed, **1 failed**: `test_web_catalog.py::test_catalog_is_generated_from_c_seed…`. The page's `catalog.json` was not regenerated after the seller names changed in PR #31 |
-| coordinator | 250 passed, 28 skipped, **2 failed**: `test_kafka_orders.py::test_ack_is_explicit_next_offset_after_real_database_commit` and `test_workflow_scheduler.py::test_due_scan_bounds_parallel_orders_and_stops_before_queued_jobs`. Both are timing-sensitive and failed in most reruns, on Windows and in a Linux container, while the machine was busy |
-| UI logic (node) | 0 failed |
+| Suite / revision context | Recorded result | Scope |
+|---|---|---|
+| Coordinator #33 relay/contract update, included in `6a657e5` | 310 passed, 30 skipped | Component checks; optional PostgreSQL and separate tracker checks skipped |
+| Customer UI model/DOM suite on the sourcing implementation before integration | 32 passed | Includes confirmation retry/reload, custom priorities, incomplete offers and account isolation |
+| Order Service #32 at `64a94b4` | 55 passed | Development snapshot before later gateway compatibility fixes; not a test count for merged `7c459bb` |
+
+These checks do not measure cloud throughput or completed delivery. The public functional
+checks reported above cover the integrated customer flow through `RESERVED`. Run the suites
+on your own checkout for current results; do not combine historical counts or treat skipped
+integration checks as passes.
 
 PostgreSQL- and Kafka-backed tests are opt-in; each component guide explains how:
 [tracker](services/tracker/README.md), [coordinator](services/coordinator/VERIFICATION.md),
@@ -456,8 +484,7 @@ PARTSTREAM_URL=$URL scripts/acceptance/run.sh                 # all checks, 15-2
 ```
 
 It writes evidence to `docs/evidence/acceptance-<UTC stamp>/`. It drives orders without
-sign-in, so run it with `ORDER_AUTH_ENABLED=false`. Its checks need working orders, so on `main`
-apply the `QUOTE_PRICE_FIELDS` line from step 3 first. On Windows, run it from Git Bash. Some
+sign-in, so run it with `ORDER_AUTH_ENABLED=false`. These are legacy order/recovery checks; they do not replace the signed-in sourcing checks. On Windows, run it from Git Bash. Some
 checks call bash scripts: if they fail, set `PARTSTREAM_BASH` to Git Bash's `bash.exe`, and set
 `PYTHON=python` if `python3` is not found.
 
@@ -468,7 +495,7 @@ checks call bash scripts: if they fail, set `PARTSTREAM_BASH` to Git Bash's `bas
 | `Bind for 0.0.0.0:80 failed: port is already allocated` | Another program (or another PartStream copy) uses the port. Set `PUBLIC_HTTP_PORT=8080` in `infra/.env`, then `$C up -d --wait`. With the dev file, 5432/9092/8001… must be free too (`POSTGRES_HOST_PORT`, `KAFKA_HOST_PORT`) |
 | Two PartStream copies on one machine interfere | The compose network is named `partstream` on purpose, so stacks with different project names still share it and see each other's `postgres`/`kafka`. Run **one** PartStream stack per Docker host: `$C down` the other copy first |
 | `coordinator-intake` keeps restarting, `NoOffsetForPartitionError` | The step 4 bootstrap line was skipped on a fresh volume. Run it once, then `$C up -d coordinator-intake` |
-| Every order ends in `RECONCILIATION_REQUIRED`, reason `QUOTES_UNAVAILABLE` | The coordinator can't parse the sellers' quotes: apply the `QUOTE_PRICE_FIELDS=false` line from step 3, then `$C up -d --wait seller-1 seller-2 seller-3 seller-4 seller-5`. Orders that already failed stay failed; place a new one |
+| Every order ends in `RECONCILIATION_REQUIRED`, reason `QUOTES_UNAVAILABLE` | Inspect coordinator logs, seller reachability and release compatibility. Current sourcing needs price-bearing quotes (`QUOTE_PRICE_FIELDS=true`); do not use the obsolete pre-#33 workaround |
 | Orders stay ACCEPTED/PENDING | `$C ps`: are `coordinator-worker` and `coordinator-relay` Up (not Restarting)? `$C logs --tail=20 coordinator-relay`. `outbox_relay_stopped` means the relay cannot publish, so the tracker never sees updates (coordinator owner: Wendy) |
 | `db-init` exits non-zero, no app starts | `$C logs db-init`. `password authentication failed for user "postgres"`: `POSTGRES_PASSWORD` was changed after the volume was created; restore the old value. `variable ... not set`: a `*_DB_PASSWORD` is missing from `infra/.env` |
 | `backup.sh`: `cannot write to /mnt/data` (VM) | One-time: `sudo install -d -m 700 -o "$USER" -g "$USER" /mnt/data/backups` (runbook "Backups") |
@@ -485,9 +512,9 @@ More in the [runbook's troubleshooting table](docs/runbook.md#troubleshooting).
   needs an explicit demo opt-in. HTTPS needs a domain name (Caddyfile comment shows how).
 - **Simulated suppliers.** Parts, stock, prices and delivery times are sample data. There is no
   real shipping, no verified fitment and no AI.
-- **Sourcing flow pending:** catalog API, Compare price & delivery, plan confirmation and order
-  history arrive with PRs #32/#33. Until then the page's catalog is a static list, and sellers are
-  chosen by earliest delivery.
+- **Order history is deferred.** The history endpoint and customer view are outside this
+  release. Changed-plan re-approval is also deferred; replaying `order.created` is not a
+  supported re-approval mechanism.
 - Status is eventually consistent: it can lag the order by a few seconds.
 - One VM, one Postgres, one Kafka broker: no high availability. Backups are on the same disk
   unless copied off (runbook "Backups").
@@ -509,8 +536,8 @@ integrated runtime, including the customer UI.
 | Cloud acceptance run (D) | [docs/evidence/acceptance-20261207T025101Z](docs/evidence/acceptance-20261207T025101Z/summary.md) | 14/14 checks on the GCP VM through the proxy: normal, multi-seller, invalid input, last-unit race, duplicates, lost reply, slow seller, restart, recreation, backup/restore, tracker replay. |
 | Storage encryption benchmark (D) | [Storage analysis §2.5](docs/storage-analysis.md#25-measured-encryption-overhead) | LUKS vs plain disk on the VM: no measurable cost for sequential (bulk) I/O, random reads or pgbench; random 4 KB writes 1.9% slower; synced 8 KB writes 18.6% slower (about +0.6 ms each, 2.47 → 3.03 ms). |
 
-Still to record: the deployed customer sourcing flow, real Google sign-in on the VM, and final
-report/demo evidence. B's measured local intake results are in
+Public sign-in and the sourcing flow through RESERVED were confirmed by the deployment
+owner. Still to capture: final report evidence and the coordinated demo recording. B's measured local intake results are in
 [benchmarks/coordinator/RESULTS.md](benchmarks/coordinator/RESULTS.md). Instana observability is
 an extra-credit enhancement.
 
