@@ -41,7 +41,7 @@ class SelectedSeller(BaseModel):
     estimated_delivery_at: datetime | None
     delivery_status: str | None
     delivered_at: datetime | None
-    # v0.2 flat copy of actual_reservation.unit_price_cents (the UI reads it here).
+    # v0.2.1 flat copy of actual_reservation.unit_price_cents (the UI reads it here).
     # Null until the seller confirmed the current attempt, and for v1 orders.
     unit_price_cents: int | None = None
 
@@ -70,7 +70,7 @@ class LineView(BaseModel):
     last_updated: datetime
     approved_terms: ApprovedTermsView | None = None
     actual_reservation: ActualReservation | None = None
-    # v0.2 flat copies of approved_terms (the customer UI reads them at the line level).
+    # v0.2.1 flat copies of approved_terms (the customer UI reads them at the line level).
     # Same values; all null for v1 lines. approved_terms stays the authoritative object.
     policy: str | None = None
     timing_mode: str | None = None
