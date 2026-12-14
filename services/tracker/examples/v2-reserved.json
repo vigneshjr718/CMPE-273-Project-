@@ -34,7 +34,8 @@
         "attempt_id": "a772b2da-86ca-5e03-a7c1-f704d93ef8b4",
         "estimated_delivery_at": "2026-11-30T17:00:00Z",
         "delivery_status": null,
-        "delivered_at": null
+        "delivered_at": null,
+        "unit_price_cents": 550
       },
       "attempt_count": 1,
       "attempts": [
@@ -65,7 +66,13 @@
         "unit_price_cents": 550,
         "currency": "USD",
         "estimated_delivery_at": "2026-11-30T17:00:00Z"
-      }
+      },
+      "policy": "cheapest_flexible",
+      "timing_mode": "FLEXIBLE",
+      "preferred_by": "2026-11-26T17:00:00Z",
+      "hard_deadline": null,
+      "max_unit_price_cents": 600,
+      "latest_acceptable_delivery_at": "2026-12-01T18:00:00Z"
     },
     {
       "line_id": "urgent",
@@ -87,7 +94,8 @@
         "attempt_id": "df4492c0-5123-5aea-b016-89994f9fc434",
         "estimated_delivery_at": "2026-11-24T17:00:00Z",
         "delivery_status": null,
-        "delivered_at": null
+        "delivered_at": null,
+        "unit_price_cents": 11500
       },
       "attempt_count": 1,
       "attempts": [
@@ -118,7 +126,13 @@
         "unit_price_cents": 11500,
         "currency": "USD",
         "estimated_delivery_at": "2026-11-24T17:00:00Z"
-      }
+      },
+      "policy": "fastest_by_deadline",
+      "timing_mode": "HARD",
+      "preferred_by": "2026-11-27T17:00:00Z",
+      "hard_deadline": "2026-11-27T17:00:00Z",
+      "max_unit_price_cents": 12000,
+      "latest_acceptable_delivery_at": "2026-11-24T18:00:00Z"
     }
   ]
 }

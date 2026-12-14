@@ -51,8 +51,13 @@ The tracker reads both event versions (PartStream final design agreement, sectio
   line. The tracker never compares dates with its own clock.
 - Dedupe, `state_version` ordering, stale and out-of-order handling and dead letters are
   unchanged. Migration `0003_sourcing_terms` only adds nullable columns to `line_status`.
+- **Flat copies (v0.2.1)**: the customer UI reads the terms at the line level, so each line
+  also has `policy`, `timing_mode`, `preferred_by`, `hard_deadline`, `max_unit_price_cents` and
+  `latest_acceptable_delivery_at` (same values as `approved_terms`), and
+  `selected_seller.unit_price_cents` (same as `actual_reservation.unit_price_cents`). They are
+  null for v1 lines and before the seller confirms. Response fields only; no migration.
 
-Response examples: [examples/](examples/). Contract: `contracts/openapi/status-api.yaml` v0.2.
+Response examples: [examples/](examples/). Contract: `contracts/openapi/status-api.yaml` v0.2.1.
 B's example events used by the tests: [tests/fixtures/sourcing/](tests/fixtures/sourcing/).
 
 ## Run tests (no Docker needed)

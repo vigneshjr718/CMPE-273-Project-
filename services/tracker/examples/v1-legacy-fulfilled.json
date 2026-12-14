@@ -34,7 +34,8 @@
         "attempt_id": "7a4d099a-d170-57b5-91f8-850fe81a6169",
         "estimated_delivery_at": "2026-11-24T21:00:00Z",
         "delivery_status": "DELIVERED",
-        "delivered_at": "2026-11-24T20:40:00Z"
+        "delivered_at": "2026-11-24T20:40:00Z",
+        "unit_price_cents": null
       },
       "attempt_count": 1,
       "attempts": [
@@ -56,7 +57,13 @@
         "unit_price_cents": null,
         "currency": null,
         "estimated_delivery_at": "2026-11-24T21:00:00Z"
-      }
+      },
+      "policy": null,
+      "timing_mode": null,
+      "preferred_by": null,
+      "hard_deadline": null,
+      "max_unit_price_cents": null,
+      "latest_acceptable_delivery_at": null
     },
     {
       "line_id": "line-2",
@@ -78,7 +85,8 @@
         "attempt_id": "3545e7f0-0cee-5a61-a80c-d3005bb15c02",
         "estimated_delivery_at": "2026-11-25T16:00:00Z",
         "delivery_status": "DELIVERED",
-        "delivered_at": "2026-11-25T15:10:00Z"
+        "delivered_at": "2026-11-25T15:10:00Z",
+        "unit_price_cents": null
       },
       "attempt_count": 1,
       "attempts": [
@@ -100,7 +108,13 @@
         "unit_price_cents": null,
         "currency": null,
         "estimated_delivery_at": "2026-11-25T16:00:00Z"
-      }
+      },
+      "policy": null,
+      "timing_mode": null,
+      "preferred_by": null,
+      "hard_deadline": null,
+      "max_unit_price_cents": null,
+      "latest_acceptable_delivery_at": null
     }
   ]
 }

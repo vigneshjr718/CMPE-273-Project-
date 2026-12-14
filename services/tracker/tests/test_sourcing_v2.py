@@ -123,6 +123,72 @@ async def test_v2_replay_projects_approved_terms_and_actual_facts(sessions, proj
     assert await snapshot(reference_sessions) == await snapshot(sessions)
 
 
+# ---------------------------------------------------------------- flat fields (v0.2.1)
+# The customer UI (services/order/web/app.js) reads the approved terms at the line level and
+# the reserved price on selected_seller. The tracker exposes them flat as well as nested.
+FLAT_TERM_FIELDS = ("policy", "timing_mode", "preferred_by", "hard_deadline",
+                    "max_unit_price_cents", "latest_acceptable_delivery_at")
+
+
+def assert_flat_terms(line):
+    terms = line["approved_terms"]
+    for name in FLAT_TERM_FIELDS:
+        assert name in line, name
+        assert line[name] == (terms[name] if terms else None), name
+
+
+async def test_v2_line_exposes_terms_and_reserved_price_flat(sessions, projector, contract):
+    events, _ = ev.v2_reserved()
+    await apply_all(projector, events)
+    body = await view(sessions, "ord-v2-reserved")
+    validate(contract, "OrderStatus", body)
+    urgent, clips = line_of(body, "urgent"), line_of(body, "clips")
+    for line in (urgent, clips):
+        assert_flat_terms(line)
+        assert (line["selected_seller"]["unit_price_cents"]
+                == line["actual_reservation"]["unit_price_cents"])
+    assert urgent["policy"] == "fastest_by_deadline" and urgent["timing_mode"] == "HARD"
+    assert urgent["hard_deadline"] == "2026-11-27T17:00:00Z"
+    assert urgent["max_unit_price_cents"] == 12000
+    assert urgent["latest_acceptable_delivery_at"] == "2026-11-24T18:00:00Z"
+    assert urgent["selected_seller"]["unit_price_cents"] == 11500
+    # A FLEXIBLE line has no hard deadline, so the UI labels it by its preferred date.
+    assert clips["timing_mode"] == "FLEXIBLE" and clips["hard_deadline"] is None
+    assert clips["preferred_by"] == "2026-11-26T17:00:00Z"
+    assert clips["selected_seller"]["unit_price_cents"] == 550
+
+
+async def test_v1_line_flat_fields_are_null(sessions, projector, contract):
+    await apply_all(projector, ev.fulfilled("ord-v1-flat"))
+    body = await view(sessions, "ord-v1-flat")
+    validate(contract, "OrderStatus", body)
+    for line in body["lines"]:
+        assert line["approved_terms"] is None
+        assert all(line[name] is None for name in FLAT_TERM_FIELDS)
+        assert line["selected_seller"]["unit_price_cents"] is None  # v1: no price reported
+
+
+async def test_flat_price_is_null_until_the_seller_confirms(sessions, projector, contract):
+    wf = ev.Workflow("ord-v2-flat", schema_version=2)
+    await apply_all(projector, [
+        ev.order_created_v2("ord-v2-flat"), wf.accepted(), wf.started(),
+        wf.reserving("clips", "att-c1", "seller-3")])
+    body = await view(sessions, "ord-v2-flat")
+    validate(contract, "OrderStatus", body)
+    clips = line_of(body, "clips")
+    assert clips["selected_seller"]["seller_id"] == "seller-3"   # RESERVING
+    assert clips["selected_seller"]["unit_price_cents"] is None  # not confirmed yet
+    assert clips["actual_reservation"] is None
+    assert_flat_terms(clips)
+    assert clips["max_unit_price_cents"] == 600                  # approved limit is known
+
+    await apply_all(projector, [
+        wf.line("line.reserved", "clips", "RESERVED", "RESERVED", attempt_id="att-c1",
+                seller_id="seller-3", unit_price_cents=590, currency="USD")])
+    clips = line_of(await view(sessions, "ord-v2-flat"), "clips")
+    assert clips["selected_seller"]["unit_price_cents"] == 590
+
+
 async def test_mixed_v1_and_v2_stream(sessions, projector, reference_sessions):
     v1, _ = ev.in_progress("ord-mixed-v1")
     v2, _ = ev.v2_reserved("ord-mixed-v2")
@@ -208,6 +274,7 @@ async def test_plan_changed_is_action_required_not_success(sessions, projector, 
     assert clips["selected_seller"] is None and clips["actual_reservation"] is None
     assert clips["attempts"][-1]["outcome"] == "REJECTED"  # no stock taken by that attempt
     assert clips["approved_terms"] == CLIPS_TERMS          # what to show for review
+    assert_flat_terms(clips)                               # the UI reads these flat
     urgent = line_of(body, "urgent")  # the real partial state is kept
     assert urgent["status"] == "RESERVED" and not urgent["flags"]["action_required"]
     assert urgent["actual_reservation"]["unit_price_cents"] == 12000
