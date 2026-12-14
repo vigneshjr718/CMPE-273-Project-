@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: PartStream Status API
-  version: 0.2.0
+  version: 0.2.1
   description: |
     Read-only view of order progress, served by the **tracker** (owner: D).
     Consumer: A's frontend (`status.html`, via the public proxy).
@@ -12,6 +12,13 @@ info:
     `actual_reservation` (what the seller confirmed). v1 orders have `approved_terms: null`.
     The v0.2 fields are always sent by the tracker but are not `required`, so v0.1 clients
     and examples stay valid.
+
+    **v0.2.1 (additive).** Each line also carries `policy`, `timing_mode`, `preferred_by`,
+    `hard_deadline`, `max_unit_price_cents` and `latest_acceptable_delivery_at` flat (the same
+    values as `approved_terms`), and `selected_seller.unit_price_cents` (the same value as
+    `actual_reservation.unit_price_cents`), because the customer UI reads them there. All are
+    null when absent (v1 lines, or before the seller confirmed). `approved_terms` and
+    `actual_reservation` are unchanged.
 
     ## Approved terms vs actual facts
     `approved_terms` are the customer's approved **estimates** (policy, preferred date, hard
@@ -282,6 +289,12 @@ components:
             Last successful delivery observation B reported. null means no observation yet (not a
             failure); a failed poll keeps the previous value.
         delivered_at: { type: [string, 'null'], format: date-time }
+        unit_price_cents:
+          type: [integer, 'null']
+          minimum: 1
+          description: |
+            v0.2.1. Flat copy of `actual_reservation.unit_price_cents`. Null until the seller
+            confirmed the current attempt, and for v1 orders.
 
     ApprovedTerms:
       type: object
@@ -379,6 +392,31 @@ components:
           oneOf:
             - $ref: '#/components/schemas/ActualReservation'
             - type: 'null'
+        # v0.2.1: flat copies of approved_terms for the customer UI. Same values as
+        # approved_terms; all null for v1 lines (approved_terms: null).
+        policy:
+          type: [string, 'null']
+          description: v0.2.1. Same as `approved_terms.policy`.
+        timing_mode:
+          type: [string, 'null']
+          enum: [HARD, FLEXIBLE, null]
+          description: v0.2.1. Same as `approved_terms.timing_mode`.
+        preferred_by:
+          type: [string, 'null']
+          format: date-time
+          description: v0.2.1. Same as `approved_terms.preferred_by`.
+        hard_deadline:
+          type: [string, 'null']
+          format: date-time
+          description: v0.2.1. Same as `approved_terms.hard_deadline`; null for FLEXIBLE lines.
+        max_unit_price_cents:
+          type: [integer, 'null']
+          minimum: 1
+          description: v0.2.1. Same as `approved_terms.max_unit_price_cents`.
+        latest_acceptable_delivery_at:
+          type: [string, 'null']
+          format: date-time
+          description: v0.2.1. Same as `approved_terms.latest_acceptable_delivery_at`.
 
     OrderStatus:
       type: object

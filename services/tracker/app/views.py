@@ -26,6 +26,10 @@ ACTION_REQUIRED_STATES = {"PLAN_CHANGED"}
 # date), so these never make it late or reconciliation-worthy.
 LATE_REASONS = {"DELIVERY_AFTER_DEADLINE", "DELIVERED_AFTER_DEADLINE",
                 "DELIVERY_DEADLINE_PASSED_UNCONFIRMED"}
+# approved_terms fields also exposed flat on the line, because the customer UI
+# (services/order/web/app.js) reads them there.
+FLAT_TERM_FIELDS = ("policy", "timing_mode", "preferred_by", "hard_deadline",
+                    "max_unit_price_cents", "latest_acceptable_delivery_at")
 
 
 def _attempts(history: list[StatusHistory]) -> list[Attempt]:
@@ -83,6 +87,9 @@ def _line_view(line: LineStatus, history: list[StatusHistory]) -> LineView:
             seller_id=line.seller_id, attempt_id=line.current_attempt_id,
             unit_price_cents=line.reserved_unit_price_cents, currency=line.reserved_currency,
             estimated_delivery_at=as_utc(line.estimated_delivery_at))
+        selected.unit_price_cents = actual.unit_price_cents
+    terms = _approved_terms(line)
+    flat_terms = {name: getattr(terms, name) if terms else None for name in FLAT_TERM_FIELDS}
     return LineView(
         line_id=line.line_id, part_id=line.part_id, quantity=line.quantity,
         needed_by=as_utc(line.needed_by), status=line.status, reason=line.reason,
@@ -95,7 +102,7 @@ def _line_view(line: LineStatus, history: list[StatusHistory]) -> LineView:
             late=line.reason in LATE_REASONS and not flexible),
         selected_seller=selected, attempt_count=line.attempt_count, attempts=attempts,
         last_updated=as_utc(line.last_updated),
-        approved_terms=_approved_terms(line), actual_reservation=actual)
+        approved_terms=terms, actual_reservation=actual, **flat_terms)
 
 
 async def load_order_view(session: AsyncSession, order_id: str) -> OrderView | None:
