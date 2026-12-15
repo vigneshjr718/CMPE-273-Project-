@@ -39,6 +39,8 @@ Sourcing PRs #32–#37 are merged; the integrated release is `7c459bb`.
 | Deploy safeguards | Pre-migration backup when PostgreSQL is running, relay startup checks, catalog/compare proxy routes and internal coordinator URL configuration |
 | Order history (`GET /api/orders`) | Deferred; no active customer history link |
 
+**Latest tracker update:** PR #40 adds backward-compatible Status API v0.2.1 response fields matching the customer interface, fixing missing approved/reserved price details and flexible-date labels. Existing nested response objects remain available, and no database migration is required. Alicia reported 76 passing tracker tests with 4 skipped, plus 14 passing UI tests.
+
 **Verification evidence:** Alicia reported deployment at `7c459bb`, healthy services and a
 working public catalog. Her subsequent public checks passed Google sign-in, default comparison
 (three plans), custom comparison (four plans), confirmation, tracking to `RESERVED`, and
@@ -82,12 +84,12 @@ Both are keyed by `order_id`.
 
 | Package | Owner | Responsibility |
 |---|---|---|
-| A · Order Service | Vignesh | Accept orders durably, validate inputs, retain order/line IDs, and publish creation events through an outbox. Vignesh supplied the initial customer form and lookup UI. |
-| B · Coordinator | Wendy | Consume orders, compare seller quotes, manage reservations, reconcile uncertain outcomes, poll delivery, and safely replace affected reservations. |
-| Customer interface · expanded contribution | Wendy | Public catalog browsing/search, multi-part order building, confirmation, readable tracking and interaction improvements, building on A's initial form and existing APIs. |
-| C · Five seller instances | Soumya | Provide quotes, protect inventory, handle idempotent reservations, and retain cancellation/fencing evidence. One codebase runs with five configurations and separate databases. |
-| D · Tracker, Status API and infrastructure | Alicia | Project Kafka events into customer status; integrate Compose, proxy routing, and cloud deployment. |
-| Customer authentication · expanded contribution | Wendy | Supabase social OAuth, server-held PKCE, expiring/revocable sessions, CSRF checks and order ownership; coordinate Order API with Vignesh and shared deployment with Alicia. |
+| A · Order Service | Vignesh | Durable order acceptance, input validation, catalog and sourcing gateways, persisted sourcing plans, idempotent confirmation, and v2 creation events through a transactional outbox. Supplied the initial customer form and lookup UI. |
+| B · Coordinator | Wendy | Seller comparison and per-line sourcing policies, approved-plan validation and fulfillment, durable workflow scheduling, reservation reconciliation, delivery polling, legacy cancellation and safe replacement, restart recovery, and workflow event publication. |
+| C · Five seller instances | Soumya | Supplier catalogs and quotes, transactional inventory protection, approved-price and delivery checks, idempotent reservations, delivery observations, and durable cancellation/fencing evidence. One codebase runs with five configurations and separate databases. |
+| D · Tracker, Status API and infrastructure | Alicia | Persistent event-driven tracking, v1/v2 compatibility, approved-versus-actual price display, action-required flags, and Status API v0.2.1 compatibility fixes for customer price and deadline displays. Owns Compose and proxy integration, cloud deployment, backup/restore tooling, deployment safeguards, integrated rehearsals, and public verification. |
+
+**Customer interface and authentication:** Wendy expanded the initial interface with catalog browsing/search, multi-part order building, sourcing comparison and customization, confirmation recovery, readable tracking, and Google sign-in through Supabase with server-held PKCE, sessions, CSRF protection and customer ownership checks. These features integrate with Vignesh’s Order Service gateways and Alicia’s tracker, proxy and cloud deployment.
 
 ### Request flow
 
